@@ -125,7 +125,7 @@ token 与访问码是两套凭据，没配 token 时不挂载。建任务走 `we
 
 ## 12. 配置
 
-三层叠加：`conf/pool.yaml`（基础）→ `conf/settings.json`（网页改的，0600，整体覆盖）→ 环境变量（`PAN_DL_*`，含各盘 Cookie 与 `PAN_DL_MCP_TOKEN`）。网页保存走"校验 → 落盘 → 热换 `AppState`"，不重启进程。
+三层叠加：`conf/pool.yaml`（非密基线）→ `data/settings.json`（网页改的，0600，整体覆盖，含凭据）→ 环境变量（`PAN_DL_*`，含各盘 Cookie 与 `PAN_DL_MCP_TOKEN`）。网页保存走"校验 → 落盘 → 热换 `AppState`"，不重启进程。
 
 MCP 只有两项：`mcp.token`（留空 = 不挂载）与 `mcp.max_jobs`（未完成任务上限，默认 50）。
 

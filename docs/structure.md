@@ -48,8 +48,8 @@ src/
     theme.js              # 配色三态（跟随系统/浅色/深色），在 head 里先跑，防白闪
     favicon.svg  icon-32.png  apple-touch-icon.png
 tests/                    # pytest，留在仓库顶层
-conf/                     # 系统设置：pool.yaml 手写基线 + settings.json 网页覆盖层（都不入库）
-data/                     # 用户数据：pool.db 任务库（不入库）
+conf/                     # 非密基线：pool.yaml（手写、带注释、不入库）
+data/                     # 用户数据：pool.db 任务库、settings.json 网页覆盖层（含 Cookie/令牌）、logs/（都不入库）
 docs/                     # 设计、todo、流程图
 ```
 

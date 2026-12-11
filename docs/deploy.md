@@ -29,12 +29,25 @@ bin/restart.sh    # stop + start
 - **OpenList 与 aria2 都是飞牛应用中心装的**，没有 systemd 单元（`systemctl status aria2` → 找不到），由飞牛自己拉起。所以本服务的单元**不写 `After=aria2`**：它们起晚了，页面上的灯先红后绿，不影响进程活着。
 - `/vol2` 是独立 LVM 卷，单元里用 `RequiresMountsFor=` 等它挂好——挂不上就不启动，免得起来以后 `conf/`、`data/` 全是空的。
 
-## 配置：两处地址换成本机回环
+## 配置：带非密基线，凭据自己带
 
-`conf/pool.yaml` 与 `conf/settings.json` 从开发机原样带过去（里面是 OpenList 令牌与各家网盘 Cookie，不用重填），只把指向 NAS 自己的地址从局域网 IP 换成 `127.0.0.1`：
+`conf/pool.yaml` 是唯一从开发机带过去的配置文件——只放非密基线（OpenList 地址、aria2 那套、容量阈值），把指向 NAS 自己的地址从局域网 IP 换成 `127.0.0.1`：
 
 ```bash
-sed -i 's#http://192\.168\.1\.100:#http://127.0.0.1:#g' conf/pool.yaml conf/settings.json
+sed -i 's#http://192\.168\.1\.100:#http://127.0.0.1:#g' conf/pool.yaml
+```
+
+网页保存的东西（各盘 Cookie / 令牌、访问码口令摘要、页面上改过的开关）写在 **`data/settings.json`**（0600）：它既是凭据又是用户数据，所以跟 `data/` 一起走，`rsync` 两道都排掉（`--exclude 'data'`、`--exclude 'conf'`）。生产首次上线有两种填法：在网盘页一条条重填，或把开发机那份手工带一次——
+
+```bash
+scp data/settings.json 192.168.1.100:/vol2/1000/xuechengyun_project/pan_download/data/settings.json
+ssh 192.168.1.100 'chmod 600 /vol2/1000/xuechengyun_project/pan_download/data/settings.json'
+```
+
+老版本把覆盖层放在 `conf/settings.json`；升级时在 NAS 上搬一次就沿用原有凭据（权限不用重设）：
+
+```bash
+mv conf/settings.json data/settings.json
 ```
 
 改完是这三处：
@@ -68,7 +81,7 @@ python3.12 -m venv .venv
 .venv/bin/pip install -e . -i https://pypi.tuna.tsinghua.edu.cn/simple
 ```
 
-首次部署要先有 `conf/pool.yaml` + `conf/settings.json`（见上一节）；`data/` 留空。
+首次部署要先有 `conf/pool.yaml`（见上一节）；`data/` 留空，凭据覆盖层 `data/settings.json` 等起来后在网盘页填，或手工带一次。
 
 ## 服务单元
 

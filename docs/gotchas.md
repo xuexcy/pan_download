@@ -595,3 +595,18 @@ return build_server(state)                          # 真正的 ImportError 在�
    （`_sync_from_task()`），实测把条目从 1 MB 改成了 2.78 GB。
 
 结论：分享列表只用来"这个文件叫什么、要不要下"，**大小以 aria2 为准**。
+
+## 凭据归 `data/`，`conf/` 只放能公开的基线
+
+网页保存的覆盖层（各盘 Cookie、OpenList 令牌、访问码的口令摘要、页面改过的开关）一度写在
+`conf/settings.json`，和 `conf/pool.yaml` 摆在一起。问题不在权限（两个都是 0600），在**语义**：
+`conf/` 是「从开发机带过去、能贴进文档、能给人看」的那一层，`pool.yaml` 里就是地址、阈值、容量这些
+能公开的东西；凭据混在里面，一次随手 `scp conf/` 或贴一段配置就带出去了。`data/` 才是「本机自己的
+用户数据」——已经有 `pool.db`、`logs/`、扫码会话，凭据放这里归属一致，`rsync` 与 `.gitignore`
+两道都天然挡着。
+
+所以：`DEFAULT_SETTINGS_PATH = DATA_DIR / "settings.json"`（`infra/config.py`），仍是稀疏覆盖层 +
+0600、`PAN_DL_SETTINGS` 可整体指到别处。老部署升级时把 `conf/settings.json` 搬过去就行。
+
+顺带一条：`conf/pool.yaml` 里现在只有 OpenList 地址（令牌在覆盖层），但历史版本里放过令牌，且
+文件曾是 0644——**这台机器上凡是可能装过令牌的配置文件都该 0600**，现在两处都是 600。

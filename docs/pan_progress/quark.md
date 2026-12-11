@@ -7,7 +7,7 @@
 | 项目 | 现在 |
 | --- | --- |
 | 要什么 | 网页版 Cookie（`__pus`、`__puus` 那串） |
-| 从哪来 | 用户自己贴进网盘页齿轮弹窗，存 `conf/settings.json`（0600） |
+| 从哪来 | 用户自己贴进网盘页齿轮弹窗，存 `data/settings.json`（0600） |
 | 怎么拿 | 齿轮弹窗里点「扫码登录」：夸克 App 扫码 + 手机确认，服务端用 `service_ticket` 换回 Cookie 自动填进输入框（2026-12-02 真机验过，见 `.agent/20261202-quark-qr.md`） |
 | 本项目会去借 OpenList 的吗 | **不会**。`web/common.py` 的 `quark_cookie()` 只认本项目自己存的那份；OpenList 同挂载存储里的 cookie 只是观察对象，读写都不碰 |
 | 失效表现 | `QuarkAuthError` → 文案「Cookie 过期了，去网盘页重新贴一次」；直连自检会先报红 |

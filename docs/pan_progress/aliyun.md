@@ -7,7 +7,7 @@
 | 项目 | 现在 |
 | --- | --- |
 | 要什么 | 官方 OpenAPI 的 `refresh_token` |
-| 从哪来 | 网盘页齿轮弹窗里「扫码登录阿里云盘」，存 `conf/settings.json`（0600）；旧域名 `auth.aliyundrive.com` 与新域名 `auth.alipan.com` 都能换票 |
+| 从哪来 | 网盘页齿轮弹窗里「扫码登录阿里云盘」，存 `data/settings.json`（0600）；旧域名 `auth.aliyundrive.com` 与新域名 `auth.alipan.com` 都能换票 |
 | 本项目会去借 OpenList 的吗 | **不会**，只用自己存的那份 `refresh_token` |
 | 刷新 | `AliyunClient` 内存里缓存 `access_token`，过期前 120 秒自动换；换出来的 JWT `customJson.scope` 固定一串 `DRIVE.ALL,FILE.ALL,SHARE.ALL,…`，`clientId: pJZInNHN2dZWk8qg` |
 | 失效表现 | `AliyunAuthError` → 文案「阿里云盘的 refresh_token 过期了，去网盘页重新扫码」 |

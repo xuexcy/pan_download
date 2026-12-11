@@ -47,7 +47,7 @@
 
 7. **分享转存目前只实现了夸克、阿里云盘、天翼云盘、移动云盘**：都是「转存副本 → 取直链 → 下完删副本」，落点 `<挂载目录>/<转存目录>/<任务名>/`。115 等按 [`channels.md`](channels.md) 的格子逐格验过、并把结论写进 [`pan_progress/`](pan_progress/README.md) 里那块盘自己的文档，再动手；别只加个开关就以为做完了。
    接的顺序见下面「分享转存：一家一家来」；网盘页「分享文件」那一列只认 `api/providers.py` 里的 `share_transfer`，接一家改一处。
-8. **天翼家庭云作为本项目的一条盘**：账号层已经认 `family_id`（`tianyi_account.py` 的 `family` 分支、`borrowed_family()` 从存储 `addition` 借编号），`infra/settings.py:105` 与 `:264` 也能存这个字段，但**网盘页没有填它的入口**、`conf/settings.json` 里也没有 `tianyi-family` 这条 drive——家庭云现在只能经 OpenList（A2）用，A1 直连与转存落点都没接。做的时候要补：账号弹窗里一个 `family_id` 输入框（或直接新增一条盘）、`drive_rows()` 把 `family_id` 带出来、`borrowed_family()` 失败时的文案。
+8. **天翼家庭云作为本项目的一条盘**：账号层已经认 `family_id`（`tianyi_account.py` 的 `family` 分支、`borrowed_family()` 从存储 `addition` 借编号），`infra/settings.py:105` 与 `:264` 也能存这个字段，但**网盘页没有填它的入口**、`data/settings.json` 里也没有 `tianyi-family` 这条 drive——家庭云现在只能经 OpenList（A2）用，A1 直连与转存落点都没接。做的时候要补：账号弹窗里一个 `family_id` 输入框（或直接新增一条盘）、`drive_rows()` 把 `family_id` 带出来、`borrowed_family()` 失败时的文案。
 
 ## 分享转存：一家一家来
 
@@ -76,7 +76,7 @@
 ## 日志
 
 13. **任务日志的保留策略**：任务日志跟着任务留、删任务也不删，长期跑会一直攒着（一个任务几十 KB，量不大但不封顶）。要不要按 `logs.keep_days` 一起清，或者给记录页加个「清掉已删任务的日志」，待定。
-14. **日志目录没做页面输入**：设置页现在只暴露「保留天数」，`logs.dir` 只能改 `conf/pool.yaml` 或 `conf/settings.json`。放开成可编辑会牵扯"路径写错就写不出日志"，待定。
+14. **日志目录没做页面输入**：设置页现在只暴露「保留天数」，`logs.dir` 只能改 `conf/pool.yaml` 或 `data/settings.json`。放开成可编辑会牵扯"路径写错就写不出日志"，待定。
 
 ## 接口去留
 

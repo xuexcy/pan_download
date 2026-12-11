@@ -7,7 +7,7 @@
 | 项目 | 现在 |
 | --- | --- |
 | 要什么 | 扫码登录后的 `authorization`（`Basic base64("pc:<手机号>:<token>")`），比 Cookie 更稳 |
-| 从哪来 | 网盘页齿轮弹窗里扫码，凭据存 `conf/settings.json`（0600）；登录逻辑在 `pool/yiyun_login.py` |
+| 从哪来 | 网盘页齿轮弹窗里扫码，凭据存 `data/settings.json`（0600）；登录逻辑在 `pool/yiyun_login.py` |
 | 现状 | 客户端已写（`api/yiyun_api.py`、`pool/yiyun_account.py`），能力表 `direct=True`、`shares=True`；A1 与 B1/B2/B5 都真机跑过任务 |
 | 起始目录 | 借 OpenList 同挂载存储的 `addition.root_folder_id`（`borrowed_start()`），配置里手填 `root_fid` 时优先用它 |
 

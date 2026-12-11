@@ -1,7 +1,7 @@
 # 网盘账号登录
 
 目标：在「网盘 → 网盘账号」里点一下就能登录，不用手动从浏览器 F12 复制 Cookie。
-登录结果写进本项目自己的配置（`conf/settings.json` 的 `drives[].cookie` / `drives[].refresh_token`），
+登录结果写进本项目自己的配置（`data/settings.json` 的 `drives[].cookie` / `drives[].refresh_token`），
 **不动 OpenList 的存储**。
 
 ## 现在接到哪一步

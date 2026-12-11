@@ -626,3 +626,13 @@ def test_the_gear_dialog_saves_one_drive_not_the_whole_list(cfg):
     assert 'method: "PATCH", body: patch' in html
     assert 'const savePayload' not in html  # 没有别的"整表"入口
     assert html.count('/api/drives/${encodeURIComponent(cookieKey)}`, { method: "PATCH"') == 2
+
+
+def test_override_layer_lives_under_data_not_conf():
+    """凭据覆盖层归 data/：conf/ 是能公开的基线，混进 Cookie 就会跟着配置一起外流。"""
+    from pandl.infra.config import settings_path
+
+    # 测试里 DATA_DIR 被指到 tmp，所以只看"文件名 settings.json、父目录叫 data"
+    target = settings_path()
+    assert target.name == "settings.json"
+    assert target.parent.name == "data"

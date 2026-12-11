@@ -48,8 +48,8 @@ bin/start.sh                                 # 或后台跑；PID 在 data/pan_d
 ## 配置与数据
 
 - `conf/pool.yaml`：手写基准，带注释，页面不会改它。
-- `conf/settings.json`：页面上改的东西写这里（稀疏、0600），读取时深合并覆盖在 yaml 之上——所以注释和结构不会被页面改乱，「还原默认」就是删掉这个文件。
-- `data/`：`pool.db`（任务、条目、事件）、`logs/`、`pan_download.pid`、天翼扫码会话 `tianyi_sessions.json`。
+- `data/settings.json`：页面上改的东西写这里（稀疏、0600，含各盘 Cookie/令牌，所以跟着用户数据放 `data/`、不进版本库），读取时深合并覆盖在 yaml 之上——所以注释和结构不会被页面改乱，「还原默认」就是删掉这个文件。
+- `data/`：`pool.db`（任务、条目、事件）、`settings.json`（页面保存的覆盖层，含凭据）、`logs/`、`pan_download.pid`、天翼扫码会话 `tianyi_sessions.json`。
 - 密钥只回掩码，页面把掩码原样提交回来等于「不改」。
 
 ## 部署

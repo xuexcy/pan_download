@@ -137,7 +137,7 @@ mcp:
 ```
 
 - 环境变量 `PAN_DL_MCP_TOKEN` 优先于配置文件。
-- 网页保存的 `conf/settings.json` 也能改这两项，改完立刻生效（token 门按请求读配置）。
+- 网页保存的 `data/settings.json` 也能改这两项，改完立刻生效（token 门按请求读配置）。
 - `fastmcp` 在可选依赖里：`uv pip install -e '.[mcp]'`。没装时 `/mcp` 不挂载、设置页那盏灯给红灯
   并说明怎么装，网页其余功能一点不受影响。
 

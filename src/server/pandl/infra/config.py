@@ -1,6 +1,6 @@
 """配置加载。
 
-优先级：代码默认值 < `conf/pool.yaml` < `conf/settings.json`（网页里改的那部分） < 环境变量。
+优先级：代码默认值 < `conf/pool.yaml`（非密基线） < `data/settings.json`（网页写下的覆盖层，含凭据） < 环境变量。
 网页只把"动过的键"写进覆盖层（稀疏），所以手写 yaml 的注释不会因为点了一次保存就消失。
 删除一个键用 `null` 当墓碑：合并时把这一层抹掉，露出 yaml 里的原值。
 """
@@ -18,10 +18,12 @@ import yaml
 PANDL_DIR = Path(__file__).resolve().parent.parent  # src/server/pandl
 SRC_DIR = PANDL_DIR.parents[1]  # src：后端 src/server、前端 src/web 各占一半
 REPO_ROOT = SRC_DIR.parent  # 仓库根：conf/（系统设置）、data/（用户数据）、src/ 都挂在这
-CONF_DIR = REPO_ROOT / "conf"  # 系统设置：pool.yaml 手写基线 + settings.json 网页覆盖层
-DATA_DIR = REPO_ROOT / "data"  # 用户数据：SQLite 任务库
+CONF_DIR = REPO_ROOT / "conf"  # 只放非密基线：pool.yaml（地址、阈值、容量这些能进文档的东西）
+DATA_DIR = REPO_ROOT / "data"  # 用户数据：SQLite 任务库、日志、以及网页写下的覆盖层
 DEFAULT_CONFIG_PATH = CONF_DIR / "pool.yaml"
-DEFAULT_SETTINGS_PATH = CONF_DIR / "settings.json"
+# 覆盖层里有 Cookie / 令牌 / 访问码口令摘要，属于"凭据"而不是"配置"：
+# 跟着 data/ 走（不进版本库、部署时也不搬到 NAS 上），conf/ 里只有能公开的基线。
+DEFAULT_SETTINGS_PATH = DATA_DIR / "settings.json"
 WEB_DIR = SRC_DIR / "web"
 
 

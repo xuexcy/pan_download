@@ -76,7 +76,7 @@
 
 ## 下一步
 
-1. **家庭云作为本项目的一条盘**：账号层已经认 `family_id`（`tianyi_account.py` 的 `family` 分支、`borrowed_family()`），`settings.py` 也能存这个字段，但**网盘页没有填它的地方**、`conf/settings.json` 里也没有对应的 drive 条目——现在家庭云只能经 OpenList（A2）用，A1 与转存落点都还没接。
+1. **家庭云作为本项目的一条盘**：账号层已经认 `family_id`（`tianyi_account.py` 的 `family` 分支、`borrowed_family()`），`settings.py` 也能存这个字段，但**网盘页没有填它的地方**、`data/settings.json` 里也没有对应的 drive 条目——现在家庭云只能经 OpenList（A2）用，A1 与转存落点都还没接。
 2. **家庭云分享（待定）**：家庭云自己的文件已验证可直连；家庭云里的分享链接还没样本（天翼家庭云的分享接口与个人云分享不是同一套）。用户 2026-11-29 定：**先待定**，不找样本、不实现。
 3. **带提取码的分享没验过**：`share_token()`/`share_list()` 都吃 `access_code`，但至今跑的都是无码分享；有码的分享要真机验一次（码对/码错的文案）。
 4. ~~跨进程重启续传~~：**已验**（2026-11-29 23:1x，job `31c7c37b3cf0` 下到 1.56 GB 时重启，新进程按 DB 里的 gid 接上同一条 aria2 任务续完）。

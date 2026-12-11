@@ -1,6 +1,6 @@
 """网页里能改的配置。
 
-`conf/pool.yaml` 是基线，网页保存的东西写进 `conf/settings.json`（稀疏覆盖层 + 0600）。
+`conf/pool.yaml` 是非密基线，网页保存的东西写进 `data/settings.json`（稀疏覆盖层 + 0600，含 Cookie/令牌，所以跟用户数据一起放 data/）。
 两边分开的好处：手写 yaml 的注释不会被序列化冲掉；UI 只改一小块时也只落那一块。
 """
 
