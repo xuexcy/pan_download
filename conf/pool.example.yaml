@@ -1,0 +1,49 @@
+# 复制成 conf/pool.yaml 再填真实值。conf/pool.yaml 不会进版本库。
+openlist:
+  # OpenList 地址。注意端口：本项目实测那台是 5255，不是网页反代的 443/8444。
+  base_url: http://192.168.1.100:5255
+  # 后台 → 设置 → 其他 → 令牌（形如 alist-xxxx）。也可用环境变量 PAN_DL_OPENLIST_TOKEN 覆盖。
+  token: ""
+
+aria2:
+  default: NAS
+  profiles:
+    NAS:
+      rpc_url: http://192.168.1.100:6800/jsonrpc
+      secret: ""
+      # 下载目录：aria2 那台机器上的路径（远端就是那台机器上的，不是本机的），例如 /downloads
+      dest_dir: /downloads/pan_download
+      timeout: 15
+
+pool:
+  db_path: data/pool.db
+  poll_interval: 5
+  # 一批最多压多少字节（GB）。转存型网盘受账号容量限制，这个值不能超过可用空间。
+  # 下载并发不在这里：同时跑几个由 aria2 的 max-concurrent-downloads 决定（飞牛上设的 5）
+  # aria2 排队阈值：排到 pause 就暂停提交新文件，回落到 resume 以下再继续（滞回）
+  queue_pause_threshold: 200
+  queue_resume_threshold: 100
+  max_attempts: 3
+  retry_backoff: 30
+
+# MCP：给 agent 用的入口（挂在同一进程的 /mcp）。留空就不挂载。
+# token 至少 16 个字符；也可以只放环境变量 PAN_DL_MCP_TOKEN，配置文件留空。
+mcp:
+  token: ""
+  # 未完成的任务最多几条，超了拒绝新提交（防止 agent 循环建任务把队列灌满）
+  max_jobs: 50
+
+# 网盘：key 随便起名，mount 必须与 OpenList 里已挂载的路径完全一致
+drives:
+  aliyun:
+    mount: /薛成韵-阿里云盘
+    mode: read
+  tianyi:
+    mount: /薛成韵-天翼云盘-个人云
+    mode: transfer
+  quark:
+    mount: /薛成韵-夸克网盘
+    mode: transfer
+  mobile:
+    mount: /薛成韵-中国移动云盘
+    mode: read

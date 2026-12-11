@@ -1,0 +1,1374 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="dark light" />
+<!-- 手机浏览器地址栏/状态栏跟着配色走：暗色用页面底色，浅色用亮色底 -->
+<meta name="theme-color" content="#14171c" media="(prefers-color-scheme: dark)" />
+<meta name="theme-color" content="#f1f4f9" media="(prefers-color-scheme: light)" />
+<script src="/static/theme.js"></script>
+<script src="/static/labels.js"></script>
+<title>网盘</title>
+<link rel="stylesheet" href="/static/app.css" />
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
+<link rel="icon" type="image/png" sizes="32x32" href="/static/icon-32.png" />
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
+</head>
+<body class="page-drives">
+<div class="app drives-app">
+  <div class="topbar ol-topbar">
+    <a class="ol-brand" href="/" title="回到下载任务" aria-label="回到下载任务">
+      <span class="ol-logo" aria-hidden="true"><svg viewBox="0 0 64 64" width="20" height="20" fill="currentColor"><rect x="12" y="20" width="40" height="7" rx="4"/><circle cx="32" cy="17" r="9.5"/><circle cx="19" cy="20" r="6.5"/><circle cx="45" cy="20" r="6.5"/><rect x="25.5" y="35" width="13" height="9"/><path d="M19 44H45L32 58z"/></svg></span>
+    </a>
+  <nav class="ol-links">
+      <a href="/">下载任务</a>
+      <a href="/drives" class="on" data-label-title="navDrivesTitle" title="OpenList 挂载 + 各家账号">网盘</a>
+      <a href="/settings">设置</a>
+      <a href="/logs">记录</a>
+    </nav>
+    <div id="tb-health" class="tb-health"></div>
+  </div>
+
+  <main class="main">
+    <div class="wrap drives-wrap">
+      <section class="panel ol-obj">
+        <div class="sec-head">
+          <div class="grow">
+            <h2 class="ol-path"><span class="crumbs" id="crumbs"></span></h2>
+          </div>
+          <div class="ops">
+            <button class="btn btn-sm btn-ghost" id="btn-add-drive"
+                    data-label="addMount" title="把 OpenList 里的一条挂载加进下载池">+</button>
+          </div>
+        </div>
+        <div class="ol-toolbar">
+          <button class="btn btn-sm btn-primary" id="btn-download-sel" disabled>下载选中</button>
+          <label class="check-inline" title="勾上后，每个文件下载校验通过就从网盘删掉它（多数网盘进回收站，删了不可恢复）">
+            <input type="checkbox" id="f-del-after" /> 下完删网盘原件
+          </label>
+          <input type="search" id="f-filter" placeholder="搜索当前目录" />
+        </div>
+        <div class="add-form hidden" id="add-drive-form">
+          <div class="row">
+            <div class="field">
+              <label for="f-mount" data-label="mountDir">OpenList 挂载目录</label>
+              <select id="f-mount"></select>
+            </div>
+            <input type="hidden" id="f-provider" />
+            <button class="btn btn-primary" id="btn-add">添加</button>
+            <button class="btn" id="btn-cancel-add">取消</button>
+          </div>
+        </div>
+        <table class="filetable ol-list">
+          <thead id="file-head"></thead>
+          <tbody id="files"><tr><td colspan="6" class="empty">读取中…</td></tr></tbody>
+        </table>
+      </section>
+
+      <!-- 凭据：一行一个挂载，Cookie / 直连都在这儿，与 OpenList 的配置无关 -->
+      <section class="panel ol-acct">
+        <div class="sec-head">
+          <div class="grow">
+            <h2>网盘账号 <span class="sub">用于处理分享链接</span></h2>
+          </div>
+          <div class="ops"><button class="btn btn-sm btn-ghost" id="btn-add-acct">+</button></div>
+        </div>
+        <table class="filetable acct-table">
+          <thead>
+            <tr>
+              <th data-label="mountDir">OpenList 挂载目录</th><th>网盘类型</th><th>下载链接提供方</th>
+              <th title="OpenList 这条存储开没开 Web 代理：开了，经它取链的字节就由它转发">Web 代理</th><th>凭据</th>
+              <th title="分享里的文件要不要先转存进这块盘才能下：转存会占这块盘的空间，下完删副本">分享文件</th>
+              <th class="ops">操作</th>
+            </tr>
+          </thead>
+          <tbody id="accounts"><tr><td colspan="7" class="empty">读取中…</td></tr></tbody>
+        </table>
+      </section>
+    </div>
+  </main>
+</div>
+
+<dialog class="drive-dialog" id="drive-dialog">
+  <form method="dialog" class="dlg-body">
+    <div class="dlg-head">
+      <div>
+        <h2><span class="dlg-title-text" id="dlg-title">网盘设置</span> <span class="hint dlg-sub" id="dlg-sub"></span></h2>
+      </div>
+      <button type="button" class="btn btn-sm btn-ghost" data-close aria-label="关闭">✕</button>
+    </div>
+    <p class="hint" id="dlg-probe-help">
+      <b>测试 OpenList 取直链</b>：列一次目录、挑最小的文件向 OpenList 要一条直链、只读 1 字节，看 aria2 能不能多连接。不需要 Cookie。
+    </p>
+    <div class="dlg-probe hidden" id="dlg-probe"></div>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-primary" id="dlg-probe-btn" title="走 OpenList：列目录 + OpenList 取一条样本直链 + 只读 1 字节（不需要 Cookie）">测试 OpenList 取直链</button>
+      <button type="button" class="btn btn-danger" id="dlg-remove" title="从下载池里移除这块盘：只是不再调度它，OpenList 里的存储不动">移除</button>
+    </div>
+  </form>
+</dialog>
+<dialog class="drive-dialog" id="cookie-dialog">
+  <form method="dialog" class="dlg-body">
+    <div class="dlg-head">
+      <div><h2><span class="dlg-title-text" id="cookie-title">Cookie</span> <span class="hint dlg-sub" id="cookie-mount-line"></span></h2></div>
+      <button type="button" class="btn btn-sm btn-ghost" data-close aria-label="关闭">✕</button>
+    </div>
+    <dl class="kv dlg-kv">
+      <dt>下载链接提供方</dt>
+      <dd><select id="cookie-route"><option value="openlist">OpenList</option><option value="direct">本项目</option></select></dd>
+      <dt class="share-only">转存目录</dt>
+      <dd class="share-only">
+        <input type="text" id="cookie-share-root" placeholder="pan_download" spellcheck="false" autocomplete="off" />
+      </dd>
+      <dt class="share-both-only">分享默认下法</dt>
+      <dd class="share-both-only">
+        <select id="cookie-share-default">
+          <option value="transfer">转存</option>
+          <option value="direct">不转存</option>
+        </select>
+      </dd>
+      <dt class="qr-only">扫码登录</dt>
+      <dd class="qr-only">
+        <button type="button" class="btn" id="cookie-qr-start">扫码登录</button>
+        <span class="hint" id="cookie-qr-state"></span>
+        <div id="cookie-qr-box" class="hidden">
+          <div id="cookie-qr-image" class="qr-image"></div>
+          <p class="hint" id="cookie-qr-hint"></p>
+          <a id="cookie-qr-link" href="#" target="_blank" rel="noopener" class="hidden">手机打不开二维码？点此打开扫码链接</a>
+        </div>
+      </dd>
+      <dt class="quark-only">登录凭据（Cookie）</dt>
+      <dd class="quark-only">
+        <textarea id="cookie-text" rows="4" spellcheck="false" autocomplete="off" placeholder="留空 = 不改"></textarea>
+        <span class="hint">浏览器 F12 → Network → 把 Cookie 整条复制贴进来。分享转存和直连都用它；没填这块盘就用不了。</span>
+      </dd>
+      <dt class="aliyun-only">扫码登录</dt>
+      <dd class="aliyun-only">
+        <button type="button" class="btn" id="cookie-aliyun-start">扫码登录</button>
+        <span class="hint" id="cookie-aliyun-state"></span>
+        <div id="cookie-aliyun-box" class="hidden">
+          <div id="cookie-aliyun-image" class="qr-image"></div>
+          <p class="hint" id="cookie-aliyun-hint"></p>
+        </div>
+      </dd>
+      <dt class="aliyun-only">登录凭据（refresh_token）</dt>
+      <dd class="aliyun-only">
+        <textarea id="cookie-refresh-token" rows="3" spellcheck="false" autocomplete="off" placeholder="留空 = 不改"></textarea>
+        <span class="hint">扫码登录成功后自动填进来，也可以自己贴。阿里云盘没有要用 Cookie 的地方：登录和以后的直连都靠它。</span>
+      </dd>
+      <dt class="tianyi-only">扫码登录</dt>
+      <dd class="tianyi-only">
+        <button type="button" class="btn" id="cookie-tianyi-start">扫码登录</button>
+        <span class="hint" id="cookie-tianyi-state"></span>
+        <div id="cookie-tianyi-box" class="hidden">
+          <div class="qr-image" id="cookie-tianyi-image"></div>
+          <p class="hint" id="cookie-tianyi-hint"></p>
+        </div>
+      </dd>
+      <dt class="tianyi-only">登录凭据（access_token / refresh_token）</dt>
+      <dd class="tianyi-only">
+        <textarea id="cookie-tianyi-refresh" rows="3" spellcheck="false" autocomplete="off" placeholder="留空 = 不改"></textarea>
+        <textarea id="cookie-tianyi-access" class="hidden" autocomplete="off"></textarea>
+        <span class="hint">扫码成功后两样都会填：<code>access_token</code> 直接用来建会话，<code>refresh_token</code> 专门续它。也可以只贴 refresh_token。天翼不用 Cookie。</span>
+      </dd>
+      <dt class="mobile-only">扫码登录</dt>
+      <dd class="mobile-only">
+        <button type="button" class="btn" id="cookie-mobile-start">扫码登录</button>
+        <span class="hint" id="cookie-mobile-state"></span>
+        <div id="cookie-mobile-box" class="hidden">
+          <div class="qr-image" id="cookie-mobile-image"></div>
+          <p class="hint" id="cookie-mobile-hint"></p>
+        </div>
+      </dd>
+      <dt class="mobile-only">登录凭据（authorization）</dt>
+      <dd class="mobile-only">
+        <textarea id="cookie-mobile-auth" rows="3" spellcheck="false" autocomplete="off" placeholder="留空 = 不改"></textarea>
+        <span class="hint">扫码成功后自动填；也可以自己贴网页版的 authorization（pc:手机号:令牌 的 base64）。移动云盘直连用它换直链。</span>
+      </dd>
+    </dl>
+    <div class="dlg-probe hidden" id="cookie-probe"></div>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-primary" id="cookie-save">保存</button>
+      <button type="button" class="btn" id="cookie-clear">清空</button>
+      <button type="button" class="btn" id="cookie-test" title="用这块盘的登录凭据直接向网盘要一条样本直链，不经过 OpenList">测试取直链</button>
+      <button type="button" class="btn btn-danger" id="cookie-remove" title="从下载池里移除这块盘：只是不再调度它，OpenList 里的存储不动">移除</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="drive-dialog" id="acct-dialog">
+  <form method="dialog" class="dlg-body">
+    <div class="dlg-head">
+      <div>
+        <h2>添加网盘账号</h2>
+      </div>
+      <button type="button" class="btn btn-sm btn-ghost" data-close aria-label="关闭">✕</button>
+    </div>
+    <dl class="kv dlg-kv">
+      <dt data-label="mountDir">OpenList 挂载目录</dt><dd><select id="acct-mount"></select>
+        <span class="hint">账号挂在某个挂载上：这台盘在 OpenList 里的那个目录。还没加进下载池的，保存时会一起加进来。</span></dd>
+      <dt>网盘类型</dt><dd>
+        <input type="hidden" id="acct-provider" />
+        <span class="mono" id="acct-provider-text">—</span>
+        <span class="hint">跟着挂载自动认定，不用选。</span></dd>
+      <dt>Cookie</dt><dd><textarea id="acct-cookie" placeholder="必填：不填这块盘就用不了"></textarea>
+        <button type="button" class="btn btn-sm qr-only hidden" id="acct-qr-btn">扫码登录</button>
+        <div id="acct-qr-box" class="hidden qr-only">
+          <div id="acct-qr-image" class="qr-image"></div>
+          <p class="hint" id="acct-qr-hint"></p>
+          <a id="acct-qr-link" href="#" target="_blank" rel="noopener" class="hidden">手机打不开二维码？点此打开扫码链接</a>
+        </div>
+        <span class="hint">选夸克时可扫码：手机夸克 App 扫码并在手机上确认，Cookie 会自动填到上面，再点「添加」。</span></dd>
+      <dt>下载链接提供方</dt>
+      <dd><select id="acct-route"><option value="openlist">OpenList</option><option value="direct">本项目</option></select></dd>
+    </dl>
+    <div class="dlg-actions">
+      <button type="button" class="btn" data-close>取消</button>
+      <button type="button" class="btn btn-primary" id="acct-save">添加</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="/static/common.js"></script>
+<script>
+let rows = [];
+let mounts = [];
+let cur = "";   // "" = 已接入的盘列表，其他 = OpenList 路径
+let entries = [];
+let selPath = "";   // 单击选中的行（照 OpenList 主页：单击选中、双击进入）
+let picked = new Set();   // 勾选的行（批量下载用，键是路径）
+let busy = false;
+const COARSE = window.matchMedia("(hover: none), (pointer: coarse)").matches;
+
+const ICON_DIR = `<svg class="ficon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l1.8 2h7.2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>`;
+const ICON_FILE = `<svg class="ficon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M6 3.5h7l5 5v12H6z"/><path d="M13 3.5v5h5"/></svg>`;
+const ICON_GEAR = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.88.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.34-1.88l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.88-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.16.4.38.74.7 1 .3.26.68.4 1.1.4H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5.6z"/></svg>`;
+
+/* ---------- 当前目录 ---------- */
+/* 标题栏第一行就是当前路径：根上是「OpenList」，进到盘/目录里是「OpenList/薛成韵-阿里云盘/…」。 */
+const crumbs = (path) => {
+  const parts = path.split("/").filter(Boolean);
+  let acc = "";
+  const bits = [`<a href="#" data-path="">${esc((window.LABELS && window.LABELS.openlist) || "OpenList")}</a>`];
+  for (const part of parts) {
+    acc += "/" + part;
+    bits.push(`<a href="#" data-path="${esc(acc)}">${esc(part)}</a>`);
+  }
+  return bits.join('<span class="sep">/</span>');
+};
+
+const driveOf = (path) => {
+  const hit = rows.filter((r) => path === r.mount || path.startsWith(r.mount + "/"))
+    .sort((a, b) => b.mount.length - a.mount.length)[0];
+  return hit || null;
+};
+
+/* 新盘从挂载名猜一个类型，加进池后只读展示，不再给下拉改。 */
+const guessProvider = (mount) => {
+  const text = (mount || "").toLowerCase();
+  const table = [["阿里", "aliyun"], ["aliyun", "aliyun"], ["夸克", "quark"], ["quark", "quark"],
+    ["天翼", "tianyi"], ["189", "tianyi"], ["115", "p115"], ["移动", "mobile"], ["139", "mobile"],
+    ["百度", "baidu"], ["baidu", "baidu"], ["123", "p123"]];
+  const hit = table.find(([word]) => text.includes(word));
+  return hit ? hit[1] : "";
+};
+
+const fileRow = (e) => {
+  const ready = !!driveOf(e.path);
+  return `
+  <tr data-path="${esc(e.path)}" data-kind="${e.is_dir ? "dir" : "file"}">
+    <td class="pick"><input type="checkbox" data-pick="${esc(e.path)}" aria-label="选择 ${esc(e.name)}"${ready ? "" : ` disabled title="这个挂载不在下载池里"`}></td>
+    <td class="name"><span class="fname">${e.is_dir ? ICON_DIR : ICON_FILE}${esc(e.name)}</span></td>
+    <td class="num">${e.mount && e.free_bytes !== null && e.free_bytes !== undefined ? "可用 " + fmtBytes(e.free_bytes, 2) : e.is_dir ? "—" : fmtBytes(e.size)}</td>
+    <td class="mono">${esc((e.modified || "").replace("T", " ").slice(0, 16))}</td>
+  </tr>`;
+};
+
+/** 容量格：照 OpenList 写成「已用 / 总量」，下面一条细占用条；可用空间单独占一列（freeCell）。 */
+const capCell = (r) => {
+  const { total_bytes: total, used_bytes: used, free_bytes: free } = r;
+  if (total === null || total === undefined) return "—";
+  if (used === null || used === undefined) return `总量 ${fmtBytes(total, 2)}`;
+  const percent = pct(used, total);
+  const left = free === null || free === undefined ? total - used : free;
+  return `<div class="cap">
+    <div class="cap-top"><span>${fmtBytes(used, 2)}</span><span>/ ${fmtBytes(total, 2)}</span></div>
+    <div class="bar ${left < 1 ? "warn" : ""}"><i style="width:${percent}%"></i></div>
+  </div>`;
+};
+
+/** 可用空间：单独一列，只放数字（表头写着「可用」）。 */
+const freeCell = (r) => (r.free_bytes === null || r.free_bytes === undefined ? "—" : fmtBytes(r.free_bytes, 2));
+
+const driveRow = (r) => `
+  <tr data-path="${esc(r.mount)}" data-kind="dir" data-key="${esc(r.key)}">
+    <td class="pick"><input type="checkbox" data-pick="${esc(r.mount)}" aria-label="选择 ${esc(r.mount)}"></td>
+    <td class="name"><span class="fname" title="${esc(r.mount)}">${ICON_DIR}${esc(r.mount)}</span></td>
+    <td class="proxy">${proxyCell(r)}</td>
+    <td class="num">${freeCell(r)}</td>
+    <td class="num">${capCell(r)}</td>
+    <td class="cfg-ops"><button class="btn btn-sm btn-ghost gear" data-act="settings" data-key="${esc(r.key)}" title="设置 ${esc(r.mount)}" aria-label="设置 ${esc(r.mount)}">${ICON_GEAR}</button></td>
+  </tr>`;
+
+/** 把选中态画到表格上（render 会重建 tbody，选中路径不丢）。 */
+const paintSel = () => {
+  document.querySelectorAll("#files tr[data-path]").forEach((tr) => {
+    tr.classList.toggle("is-sel", tr.dataset.path === selPath);
+  });
+};
+
+const headHtml = (atRoot) => atRoot
+  ? `<tr>
+      <th class="pick"><input type="checkbox" id="pick-all" aria-label="全选当前列表" title="全选当前列表"></th>
+      <th>名称</th><th title="OpenList 这条存储开没开 Web 代理：开了，经它取链的字节就由它转发">Web 代理</th>
+      <th class="num">可用</th><th class="num"><span class="th-row"><span>容量</span><button type="button"
+          class="btn btn-sm btn-ghost" id="btn-refresh"
+          title="让 OpenList 重新问一遍每条挂载的用量">重新读容量</button></span></th><th class="ops"></th>
+    </tr>`
+  : `<tr>
+      <th class="pick"><input type="checkbox" id="pick-all" aria-label="全选当前列表" title="全选当前列表"></th>
+      <th>名称</th><th class="num">大小</th><th>修改时间</th>
+    </tr>`;
+
+const renderFiles = () => {
+  const q = (document.getElementById("f-filter").value || "").trim().toLowerCase();
+  const atRoot = cur === "";
+  document.getElementById("file-head").innerHTML = headHtml(atRoot);
+  document.querySelector(".ol-list").classList.toggle("is-config", atRoot);
+  if (atRoot) {
+    const list = q
+      ? rows.filter((r) => `${r.mount} ${r.provider_label || ""}`.toLowerCase().includes(q))
+      : rows;
+    document.getElementById("files").innerHTML = list.length
+      ? list.map(driveRow).join("")
+      : `<tr><td colspan="6" class="empty">还没有接入任何网盘，点右上角 + 添加</td></tr>`;
+  } else {
+    const list = q ? entries.filter((e) => e.name.toLowerCase().includes(q)) : entries;
+    document.getElementById("files").innerHTML = list.length
+      ? list.map(fileRow).join("")
+      : `<tr><td colspan="4" class="empty">这个目录是空的</td></tr>`;
+  }
+  document.getElementById("crumbs").innerHTML = crumbs(cur);
+  paintSel();
+  paintPick();
+};
+
+const openPath = async (path) => {
+  cur = path;
+  selPath = "";
+  picked.clear();
+  // 进了某个挂载里面就只在看文件：把下面「网盘账号」整块收起来，别和目录内容打架
+  document.querySelector(".ol-acct").classList.toggle("hidden", Boolean(path));
+  // 进到目录里就只剩「看文件 + 下载选中」，加盘和重读容量都是挂载列表那一层的事
+  document.getElementById("btn-add-drive").classList.toggle("hidden", Boolean(path));
+  if (path) toggleAddForm(false);
+  if (!path) {
+    entries = rows.map((r) => ({ name: r.mount.split("/").filter(Boolean).pop() || r.mount, path: r.mount, is_dir: true, size: 0, modified: "", mount: true, free_bytes: r.free_bytes }));
+    renderFiles();
+    return;
+  }
+  document.getElementById("files").innerHTML = `<tr><td colspan="6" class="empty">读取中…</td></tr>`;
+  let error = "";
+  try {
+    const res = await api(`/api/openlist/list?path=${encodeURIComponent(path)}`);
+    entries = res.entries;
+  } catch (err) {
+    entries = [];
+    error = err.message;
+  }
+  renderFiles();
+  if (error) {
+    document.getElementById("files").innerHTML =
+      `<tr><td colspan="6" class="empty">读不了这个目录：${esc(error)}</td></tr>`;
+  }
+};
+
+const entryOf = (tr) => entries.find((e) => e.path === tr.dataset.path);
+
+/** 当前视图里勾选的行 → [{path, name}]；根目录的 name 取挂载路径最后一段。 */
+const pickedItems = () => [...document.querySelectorAll("#files tr[data-path]")]
+  .filter((tr) => picked.has(tr.dataset.path))
+  .map((tr) => {
+    const entry = cur ? entryOf(tr) : null;
+    const name = (entry && entry.name) || tr.dataset.path.split("/").filter(Boolean).pop() || tr.dataset.path;
+    return { path: tr.dataset.path, name };
+  });
+
+/** 勾选态 → 表头全选、按钮可用性和计数。 */
+const paintPick = () => {
+  const boxes = [...document.querySelectorAll("#files input[data-pick]")];
+  boxes.forEach((box) => { box.checked = picked.has(box.dataset.pick); });
+  document.querySelectorAll("#files tr[data-path]").forEach((tr) => {
+    tr.classList.toggle("is-picked", picked.has(tr.dataset.path));
+  });
+  const usable = boxes.filter((box) => !box.disabled);
+  const all = document.getElementById("pick-all");
+  all.disabled = usable.length === 0;
+  all.checked = usable.length > 0 && usable.every((box) => box.checked);
+  all.indeterminate = !all.checked && usable.some((box) => box.checked);
+  const button = document.getElementById("btn-download-sel");
+  button.disabled = busy || picked.size === 0;
+  button.textContent = picked.size ? `下载选中 (${picked.size})` : "下载选中";
+};
+
+/** 勾选的行一次交给后端：同一块盘的多项合成一个任务，跨盘才拆成多个。
+ *  目录会递归展开（单任务上限 5000 个文件，超了后端截断并提示），盘根会走整盘。 */
+const downloadPicked = async () => {
+  const items = pickedItems();
+  if (!items.length || busy) return;
+  // 删云端是不可逆的，勾了就先问一句；默认不勾（改主意只要取消这次下载）
+  const delAfter = document.getElementById("f-del-after").checked;
+  if (delAfter) {
+    const ok = confirm(
+      `这 ${items.length} 项下完会把网盘里的原件删掉（多数网盘进回收站，删了不可恢复）。\n\n` +
+      "只删每个下载完成的文件；某个目录下的文件都删完了，会连这个空目录一起删掉" +
+      "（挂载的那一级本身不动）。同一块盘的多项会合成一个任务。确定？"
+    );
+    if (!ok) return;
+  }
+  busy = true;
+  paintPick();
+  const button = document.getElementById("btn-download-sel");
+  button.textContent = "加入中…";
+  const body = { paths: items.map((item) => item.path), draft: true };
+  if (items.length === 1) body.name = items[0].name;
+  if (delAfter) body.delete_after = "cloud";
+  try {
+    const res = await api("/api/jobs", { method: "POST", body });
+    const jobs = res.jobs || [res];
+    items.forEach((item) => picked.delete(item.path));
+    const tail = delAfter ? "，下完会删网盘原件" : "";
+    toast(
+      `已建 ${jobs.length} 个任务 / ${items.length} 项 / ${res.files} 个文件 / ` +
+      `${fmtBytes(res.bytes)}${tail}`,
+      "ok"
+    );
+    // 建出来的是草稿：下一步要去任务页选「下载链接提供方」和 aria2，选完保存才开下
+    if (jobs.length === 1 && jobs[0] && jobs[0].id) {
+      setTimeout(() => { location.href = `/#${jobs[0].id}`; }, 700);
+    }
+    // 撞上限不能只用 toast 一闪而过：人会以为选中的都排上了
+    if (res.truncated) {
+      const limit = res.limit || 5000;
+      notify({
+        title: "文件太多，只排了一部分",
+        lines: [
+          `这次选了 <b>${items.length}</b> 项，实际登记了 <b>${res.files}</b> 个文件。`,
+          `${window.LABELS.singleTaskMax} <b>${limit}</b> 个文件（一块盘一个任务，按盘分开算），多出来的没有进任务。`,
+        ],
+        hint: "等这批下完，从更下一层的子目录再建一个任务；一次勾整个盘基本都会撞上这个上限。",
+      });
+    }
+  } catch (err) {
+    toast(`加入失败：${err.message}`, "err");
+  }
+  busy = false;
+  paintPick();
+};
+
+/** 双击或回车只对文件夹生效；文件勾选后用「下载选中」批量下载。 */
+const openEntry = (entry) => {
+  if (entry && entry.is_dir) openPath(entry.path);
+};
+
+document.getElementById("files").addEventListener("click", (ev) => {
+  if (ev.target.closest('input, select, button, a, label')) return;   // 勾选框/配置控件不参与行选中
+  const tr = ev.target.closest("tr[data-path]");
+  if (!tr) return;
+  const entry = entryOf(tr);
+  // 单击只选中；触屏没有双击，点一下文件夹就直接进
+  selPath = tr.dataset.path;
+  paintSel();
+  if (COARSE && entry && entry.is_dir) openPath(entry.path);
+});
+
+document.getElementById("files").addEventListener("change", (ev) => {
+  const box = ev.target.closest("input[data-pick]");
+  if (!box) return;
+  if (box.checked) picked.add(box.dataset.pick); else picked.delete(box.dataset.pick);
+  paintPick();
+});
+
+document.getElementById("file-head").addEventListener("change", (ev) => {
+  const all = ev.target.closest("#pick-all");
+  if (!all) return;
+  document.querySelectorAll("#files input[data-pick]").forEach((box) => {
+    if (box.disabled) return;
+    box.checked = all.checked;
+    if (box.checked) picked.add(box.dataset.pick); else picked.delete(box.dataset.pick);
+  });
+  paintPick();
+});
+
+document.getElementById("files").addEventListener("dblclick", (ev) => {
+  if (ev.target.closest("button, input, select, option, a, label")) return;   // 配置控件别当双击行
+  const tr = ev.target.closest("tr[data-path]");
+  if (!tr) return;
+  openEntry(entryOf(tr));
+});
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Enter" || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+  const el = ev.target;
+  const tag = el && el.tagName ? el.tagName.toLowerCase() : "";
+  if (tag === "input" || tag === "select" || tag === "textarea" || tag === "button" || tag === "a" || (el && el.isContentEditable)) return;
+  const entry = entries.find((e) => e.path === selPath);
+  if (!entry) return;
+  ev.preventDefault();
+  openEntry(entry);
+});
+
+document.getElementById("crumbs").addEventListener("click", (ev) => {
+  const a = ev.target.closest("a[data-path]");
+  if (!a) return;
+  ev.preventDefault();
+  openPath(a.dataset.path);
+});
+
+document.getElementById("btn-download-sel").addEventListener("click", downloadPicked);
+
+document.getElementById("f-filter").addEventListener("input", () => {
+  picked.clear();   // 筛选换了一批可见行，勾选不跨视图保留
+  renderFiles();
+});
+
+/* ---------- 网盘设置 ---------- */
+const loadMounts = async () => {
+  try { mounts = await api("/api/openlist/mounts"); }
+  catch (err) { toast(`读挂载失败：${err.message}`, "err"); return; }
+  const select = document.getElementById("f-mount");
+  const free = mounts.filter((m) => !m.used);
+  select.innerHTML = free.length
+    ? free.map((m) => `<option value="${esc(m.mount)}">${esc(m.mount)}${m.free_bytes !== null && m.free_bytes !== undefined ? `（可用 ${fmtBytes(m.free_bytes, 2)}）` : "（容量未知）"}</option>`).join("")
+    : `<option value="">（OpenList 里没有未加入池的挂载）</option>`;
+  const guessed = free.length ? guessProvider(free[0].mount) : "";
+  document.getElementById("f-provider").value = guessed;
+};
+
+const slug = (mount) => (mount || "").replace(/^\/+/, "").split("/").pop()
+  .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "drive";
+
+const refresh = async () => {
+  rows = await api("/api/drives");
+  const cfg = await api("/api/config");
+  renderAccounts();
+};
+
+let dialogKey = "";
+
+/**
+ * 提交给 /api/config 的一个盘。key 与 provider 都带上：**它们不可改**，只是原样回传，
+ * 少一个就会被后端当成"这个盘不见了"而写墓碑。
+ */
+const drivePayload = (r) => ({
+  key: r.key,
+  mount: r.mount,
+  // 回传配置里的原始 provider（本地盘为空）；r.provider 是派生值，会把 key 当厂商
+  provider: r.provider_raw !== undefined ? r.provider_raw : (r.provider || ""),
+  direct: r.direct_supported ? Boolean(r.direct) : false,  // 非夸克盘永远提交 false，否则后端会拒
+  root_fid: r.root_fid || "0",
+  share_root: r.share_root || "pan_download",
+  share_default: r.share_default || "",
+  cookie: r.cookie || "",
+  refresh_token: r.refresh_token || "",
+});
+
+/** 弹窗标题的写法：主标题是挂载路径（一律挂 OpenList 下面），副标题是网盘类型。 */
+const openlistPath = (mount) => "OpenList" + (String(mount).startsWith("/") ? "" : "/") + String(mount || "");
+
+/** 设置弹窗（OpenList 挂载这一侧）：只看网盘类型和连通性；账号相关的都在「网盘账号」的齿轮里。 */
+const openDriveDialog = (key) => {
+  const row = rows.find((r) => r.key === key);
+  if (!row) return;
+  dialogKey = key;
+  document.getElementById("dlg-title").textContent = openlistPath(row.mount);
+  document.getElementById("dlg-sub").textContent = row.provider_label || "未知";
+  for (const id of ["dlg-probe"]) {
+    const box = document.getElementById(id);
+    if (!box) continue;
+    box.classList.add("hidden");
+    box.innerHTML = "";
+  }
+  document.getElementById("drive-dialog").showModal();
+};
+
+/** 测 OpenList 取链：现场向 OpenList 要一条样本直链，只读 1 字节。 */
+const probeDrive = async (key) => {
+  const row = rows.find((r) => r.key === key);
+  const box = document.getElementById("dlg-probe");
+  box.classList.remove("hidden");
+  box.innerHTML = `<p class="hint">正在向 OpenList 要 ${esc(row ? row.mount : key)} 的样本直链…</p>`;
+  try {
+    const res = await api(`/api/drives/${encodeURIComponent(key)}/probe`, { method: "POST", body: {} });
+    box.innerHTML = `
+      <p class="hint"><b>走 OpenList 取链</b>（不需要 Cookie）</p>
+      <div class="health"><span class="dot ${res.ok ? (res.supports_range ? "g" : "y") : "r"}"></span>
+        <span class="msg">${esc(res.message)}</span><span class="stamp" title="测试时间：${esc(res.checked_at)}">${res.checked_at ? `测试时间：<span class="clock">${esc(healthClock(res.checked_at))}</span>` : ""}</span></div>
+      <dl class="kv">
+        <dt>样本文件</dt><dd class="mono">${esc(res.sample || "—")}</dd>
+        <dt>大小</dt><dd>${res.size === null || res.size === undefined ? "—" : fmtBytes(res.size, 2)}</dd>
+        <dt>直链主机</dt><dd class="mono">${esc(res.host || "—")}</dd>
+        <dt>驱动</dt><dd class="mono">${esc(res.provider || "—")}</dd>
+        <dt>HTTP</dt><dd>${res.status || "—"}${res.content_range ? ` · ${esc(res.content_range)}` : ""}</dd>
+        <dt>需要请求头</dt><dd class="mono">${(res.header_keys && res.header_keys.length) ? esc(res.header_keys.join(", ")) : "无"}</dd>
+        <dt>首包</dt><dd>${res.bytes || 0} 字节${res.error ? ` · ${esc(res.error)}` : ""}</dd>
+      </dl>`;
+  } catch (err) {
+    box.innerHTML = `<p class="hint"><b>走 OpenList 取链</b>失败：${esc(err.message)}</p>`;
+  }
+};
+
+/** 从池里移除一个盘；OpenList 里的存储不动。 */
+const removeDrive = async (key) => {
+  const row = rows.find((r) => r.key === key);
+  const label = row ? row.mount : key;
+  if (!confirm(`把 ${label} 从池里移除？只是不再调度它，OpenList 里的存储不动。`)) return;
+  try {
+    await api("/api/config", { method: "PUT", body: { drives: rows.filter((r) => r.key !== key).map(drivePayload) } });
+    for (const id of ["drive-dialog", "cookie-dialog"]) {
+      const dlg = document.getElementById(id);
+      if (dlg?.open) dlg.close();
+    }
+    toast(`已移除 ${label}`, "ok");
+    await refresh();
+    await loadMounts();
+    await openPath("");
+  } catch (err) { toast(err.message, "err"); }
+};
+
+document.getElementById("files").addEventListener("click", (ev) => {
+  const gear = ev.target.closest('button[data-act="settings"]');
+  if (gear) openDriveDialog(gear.dataset.key);
+});
+
+document.getElementById("dlg-probe-btn").addEventListener("click", () => probeDrive(dialogKey));
+document.getElementById("dlg-remove").addEventListener("click", () => removeDrive(dialogKey));
+// 原生 dialog 里的 form 是 method="dialog"：回车隐式提交会把弹窗关掉而不保存，挡掉。
+document.querySelector("#drive-dialog form").addEventListener("submit", (ev) => ev.preventDefault());
+document.getElementById("drive-dialog").addEventListener("click", (ev) => {
+  if (ev.target === ev.currentTarget || ev.target.closest("[data-close]")) ev.currentTarget.close();
+});
+
+/** 内部标识不让人填：用类型或挂载名生成，撞了就加 -2。 */
+const autoKey = (mount, provider) => {
+  const base = (provider || slug(mount) || "drive").toLowerCase();
+  let key = base;
+  let n = 2;
+  while (rows.some((r) => r.key === key)) key = `${base}-${n++}`;
+  return key;
+};
+
+document.getElementById("btn-add").addEventListener("click", async () => {
+  const mount = document.getElementById("f-mount").value;
+  if (!mount) { toast(LABELS.pickMount, "err"); return; }
+  const provider = document.getElementById("f-provider").value;
+  const key = autoKey(mount, provider);
+  const next = rows.map(drivePayload).concat([{
+    key, mount, provider,
+  }]);
+  try {
+    await api("/api/config", { method: "PUT", body: { drives: next } });
+    toast(`已添加 ${mount}`, "ok");
+    document.getElementById("add-drive-form").classList.add("hidden");
+    document.getElementById("btn-add-drive").classList.remove("is-open");
+    await refresh(); await loadMounts(); openPath("");
+  } catch (err) { toast(`添加失败：${err.message}`, "err"); }
+});
+
+const toggleAddForm = (show) => {
+  const form = document.getElementById("add-drive-form");
+  const btn = document.getElementById("btn-add-drive");
+  const open = show === undefined ? form.classList.contains("hidden") : show;
+  form.classList.toggle("hidden", !open);
+  btn.classList.toggle("is-open", open);
+  if (open) {
+    document.getElementById("f-mount").focus();
+    document.getElementById("f-mount").dispatchEvent(new Event("change"));
+  }
+};
+document.getElementById("btn-add-drive").addEventListener("click", () => toggleAddForm());
+document.getElementById("btn-cancel-add").addEventListener("click", () => toggleAddForm(false));
+
+document.getElementById("f-mount").addEventListener("change", (ev) => {
+  document.getElementById("f-provider").value = guessProvider(ev.target.value);
+});
+
+// 表头每次渲染都会重建，重读容量按钮跟着表头走，所以用事件委托。
+// 刷新完要回到「当前这层」：以前这儿引用了一个模块里根本没有的变量 path，
+// 点一下必抛 ReferenceError（用户看到的就是「path is not defined」）。
+document.getElementById("file-head").addEventListener("click", async (ev) => {
+  const btn = ev.target.closest("#btn-refresh");
+  if (!btn) return;
+  btn.disabled = true;
+  btn.textContent = "读取中…";
+  try {
+    // 两个接口都默认 refresh=true，会各自让 OpenList 重新问一遍云端（不吃缓存）
+    await Promise.all([refresh(), loadMounts()]);
+    await openPath(cur);
+    toast("容量已重新读取", "ok");
+  } catch (e) {
+    toast(`读容量失败：${e.message}`, "err");
+  }
+});
+
+/* ---------- 网盘账号：一行一个挂载；外面只看详情，改动都在齿轮里 ---------- */
+
+/** 下载链接提供方那一格：只有两种，说清走哪条路；不能直连的盘只有 OpenList 一条。 */
+const routeCell = (r) => {
+  if (!r.direct_supported) return "OpenList";
+  return r.direct ? "本项目" : "OpenList";
+};
+
+/** 单独一列：OpenList 那条存储开没开「Web 代理」，开了就由它转发字节。 */
+const proxyCell = (r) => {
+  if (r.web_proxy === null || r.web_proxy === undefined) return "—";
+  return r.web_proxy
+    ? `<span class="pill y" title="经这条存储取链的字节由 OpenList 转发（/p/ 必是它，/d/ 也会被它接住）">开</span>`
+    : `<span class="pill" title="OpenList 只回一条 302 指向网盘 CDN，之后的字节由 aria2 直接找 CDN">关</span>`;
+};
+
+/** 凭据那一格：每种盘只说它真正会用到的那样东西，别的盘不摆空输入框。 */
+const credCell = (r) => {
+  const provider = r.provider_code || r.provider;
+  if (provider === "quark") return r.has_cookie ? "已登录（Cookie）" : `<span class="muted">未登录</span>`;
+  if (provider === "aliyun") return r.has_refresh_token ? "已登录（refresh_token）" : `<span class="muted">未登录</span>`;
+  if (provider === "tianyi") return r.has_access_token || r.has_refresh_token ? "已登录（access_token + refresh_token）" : `<span class="muted">未登录</span>`;
+  if (provider === "mobile") return r.has_authorization ? "已登录（authorization）" : `<span class="muted">未登录</span>`;
+  return `<span class="muted">还没接</span>`;
+};
+
+/** 分享文件那一格：这家的分享要不要先转存进自己的盘；两条路都通就直说，别只报一半。 */
+const shareCell = (r) => {
+  const tail = r.share_supported ? "" : ` <span class="muted">（还没接）</span>`;
+  // 两条路都通时把默认值也写出来：否则新建任务看到「转存」会以为这家只能转存
+  const pick = r.share_default === "direct"
+    ? ` <span class="muted">（默认不转存）</span>`
+    : r.share_default === "transfer"
+    ? ` <span class="muted">（默认转存）</span>`
+    : "";
+  if (r.share_transfer === true && r.share_direct) return `转存、不转存都行${pick}${tail}`;
+  if (r.share_transfer === true) return `需要转存${tail}`;
+  if (r.share_transfer === false) return `不需要转存${tail}`;
+  return `<span class="muted">待确认</span>`;
+};
+
+const acctRow = (r) => `
+  <tr data-key="${esc(r.key)}">
+    <td class="mono">${esc(r.mount)}</td>
+    <td><span class="fname">${esc(r.provider_label || "未知")}</span></td>
+    <td>${routeCell(r)}</td>
+    <td class="proxy">${proxyCell(r)}</td>
+    <td class="cred">${credCell(r)}</td>
+    <td class="share" title="${esc(r.share_note || "")}">${shareCell(r)}</td>
+    <td class="cfg-ops"><button class="btn btn-sm btn-ghost gear" data-acct="settings" title="设置 ${esc(r.mount)} 的 Cookie、下载链接提供方和参数" aria-label="设置 ${esc(r.mount)}">${ICON_GEAR}</button></td>
+  </tr>`;
+
+/** 一行一个挂载：和上面 OpenList 里的盘一一对应。 */
+const renderAccounts = () => {
+  const body = document.getElementById("accounts");
+  if (!body) return;
+  body.innerHTML = rows.length
+    ? rows.map(acctRow).join("")
+    : `<tr><td colspan="7" class="empty">下载池里还没有盘：先在上面把一个挂载加进来，或者点「添加账号」连盘带账号一起加</td></tr>`;
+};
+
+/* ---------- 添加账号：账号挂在某个挂载上；没进下载池的挂载，保存时一起加进来 ---------- */
+
+const fillAcctMounts = () => {
+  const select = document.getElementById("acct-mount");
+  if (!mounts.length) {
+    select.innerHTML = `<option value="">（OpenList 里还没有挂载）</option>`;
+    return;
+  }
+  select.innerHTML = mounts.map((m) => {
+    const added = rows.some((r) => r.mount === m.mount);
+    return `<option value="${esc(m.mount)}">${esc(m.mount)}${added ? "（已在下载池）" : ""}</option>`;
+  }).join("");
+  const free = mounts.find((m) => !rows.some((r) => r.mount === m.mount)) || mounts[0];
+  select.value = free.mount;
+  syncAcctProvider();
+};
+
+/** 一个挂载挂的是什么盘是固定的：类型跟着选中的挂载走，不给下拉选。 */
+const acctProvider = () => {
+  const mount = document.getElementById("acct-mount").value;
+  const hit = rows.find((r) => r.mount === mount);
+  return guessProvider(mount) || (hit ? hit.provider : "");
+};
+
+const syncAcctProvider = () => {
+  const provider = acctProvider();
+  const hit = rows.find((r) => r.mount === document.getElementById("acct-mount").value);
+  document.getElementById("acct-provider").value = provider;
+  // 已经在池里的盘用后端给的名字，新盘按 providers.py 那份中文名兜底
+  document.getElementById("acct-provider-text").textContent =
+    (hit && hit.provider_label) || (LABELS.provider || {})[provider] || provider || "未知";
+  return provider;
+};
+
+/** 能直连的厂商由后端说了算（providers.py 的 direct_off 一栏决定谁不开放）。 */
+const directProviders = () =>
+  new Set(rows.filter((r) => r.direct_supported).map((r) => r.provider));
+
+const syncAcctDirect = () => {
+  const supported = directProviders().has(acctProvider());
+  const select = document.getElementById("acct-route");
+  select.querySelector('option[value="direct"]').disabled = !supported;
+  if (!supported) select.value = "openlist";
+  document.getElementById("acct-qr-btn")?.classList.toggle("hidden", !supported);
+  if (!supported) document.getElementById("acct-qr-box")?.classList.add("hidden");
+};
+
+const openAcctDialog = async () => {
+  await loadMounts();
+  fillAcctMounts();
+  cookieKey = "";
+  hideQr();
+  document.getElementById("acct-cookie").value = "";
+  document.getElementById("acct-route").value = "openlist";
+  syncAcctDirect();
+  document.getElementById("acct-dialog").showModal();
+  document.getElementById("acct-cookie").focus();
+};
+
+const saveAcctDialog = async () => {
+  const mount = document.getElementById("acct-mount").value;
+  if (!mount) { toast(LABELS.pickMount, "err"); return; }
+  const provider = syncAcctProvider();
+  const cookie = document.getElementById("acct-cookie").value.trim();
+  const direct = document.getElementById("acct-route").value === "direct" && directProviders().has(provider);
+  const hit = rows.find((r) => r.mount === mount);
+  if (!hit && !cookie) { toast("Cookie 必填：不填这块盘用不了", "err"); return; }
+  let next;
+  if (hit) {
+    const entry = { ...drivePayload(hit), provider: provider || hit.provider, direct };
+    if (cookie) entry.cookie = cookie;   // 留空 = 不改（回传的是掩码）
+    next = rows.map((r) => (r.key === hit.key ? entry : drivePayload(r)));
+  } else {
+    next = rows.map(drivePayload).concat([{
+      key: autoKey(mount, provider), mount, provider,
+      direct, root_fid: "0", cookie,
+    }]);
+  }
+  try {
+    await api("/api/config", { method: "PUT", body: { drives: next } });
+    toast(hit ? `已更新 ${mount} 的账号` : `已添加 ${mount}`, "ok");
+    document.getElementById("acct-dialog").close();
+    await refresh();
+    await loadMounts();
+  } catch (err) { toast(`添加失败：${err.message}`, "err"); }
+};
+
+document.getElementById("btn-add-acct").addEventListener("click", () =>
+  openAcctDialog().catch((err) => toast(err.message, "err")));
+document.getElementById("acct-save").addEventListener("click", saveAcctDialog);
+document.getElementById("acct-mount").addEventListener("change", () => { syncAcctProvider(); syncAcctDirect(); });
+document.querySelector("#acct-dialog form").addEventListener("submit", (ev) => ev.preventDefault());
+document.getElementById("acct-dialog").addEventListener("click", (ev) => {
+  if (ev.target === ev.currentTarget || ev.target.closest("[data-close]")) ev.currentTarget.close();
+});
+
+/* Cookie 弹窗：改 Cookie 是「网盘账号」的事，挂载设置里不再出现 */
+let cookieKey = "";
+let qrPoll = null;   // 正在轮询的扫码会话
+const qrSupported = (row) => row && row.provider === "quark";
+
+const el = (id) => document.getElementById(id);
+const qrIds = () => (cookieKey ? {
+  box: "cookie-qr-box", image: "cookie-qr-image", hint: "cookie-qr-hint",
+  link: "cookie-qr-link", btn: "cookie-qr-start", input: "cookie-text",
+} : {
+  box: "acct-qr-box", image: "acct-qr-image", hint: "acct-qr-hint",
+  link: "acct-qr-link", btn: "acct-qr-btn", input: "acct-cookie",
+});
+
+const stopQrPoll = () => {
+  if (qrPoll) { clearTimeout(qrPoll.timer); qrPoll = null; }
+};
+const hideQr = () => {
+  stopQrPoll();
+  // 关弹窗/换账号时把没确认的会话作废，别让一次性 Cookie 留在服务端
+  if (qrPoll?.session_id && !qrPoll.claimed) {
+    api(`/api/quark/login/qr/${encodeURIComponent(qrPoll.session_id)}`, { method: "DELETE" }).catch(() => {});
+  }
+  qrPoll = null;
+  for (const ids of [qrIds(), {
+    box: "cookie-qr-box", image: "cookie-qr-image", hint: "cookie-qr-hint",
+    link: "cookie-qr-link", btn: "cookie-qr-start", input: "cookie-text",
+  }, {
+    box: "acct-qr-box", image: "acct-qr-image", hint: "acct-qr-hint",
+    link: "acct-qr-link", btn: "acct-qr-btn", input: "acct-cookie",
+  }]) {
+    el(ids.box)?.classList.add("hidden");
+    if (el(ids.image)) el(ids.image).innerHTML = "";
+    if (el(ids.hint)) el(ids.hint).textContent = "";
+    el(ids.link)?.classList.add("hidden");
+    el(ids.link)?.removeAttribute("href");
+    if (el(ids.btn)) el(ids.btn).textContent = "扫码登录";
+  }
+};
+const fetchQrCookie = async (sessionId, inputId) => {
+  const res = await api(`/api/quark/login/cookie/${encodeURIComponent(sessionId)}`, { method: "POST" });
+  el(inputId).value = res.cookie;
+  if (qrPoll) qrPoll.claimed = true;
+  toast("扫码成功，Cookie 已填入；点「保存 / 添加」写入配置", "ok");
+};
+const renderQr = (data) => {
+  const ids = qrIds();
+  el(ids.box).classList.remove("hidden");
+  // 轮询响应不带 qr_svg（只有 start 才有）；此时保留已渲染的二维码，别把它擦掉
+  if (data.qr_svg) el(ids.image).innerHTML = data.qr_svg;
+  if (data.scan_url) el(ids.link).href = data.scan_url;
+  el(ids.link).classList.toggle("hidden", !data.scan_url);
+  el(ids.hint).textContent = `${data.message || "等待扫码"}${data.expires_in ? ` · ${data.expires_in} 秒内有效` : ""}`;
+  if (data.status === "confirmed") {
+    stopQrPoll();
+    if (qrPoll) qrPoll.claimed = true;
+    fetchQrCookie(data.session_id, ids.input).catch((err) => toast(`取 Cookie 失败：${err.message}`, "err"));
+    el(ids.hint).textContent = `扫码成功${data.nickname ? `（${data.nickname}）` : ""}，正在取 Cookie…`;
+    el(ids.btn).textContent = "重新扫码";
+  } else if (data.status === "expired" || data.status === "failed") {
+    stopQrPoll();
+    el(ids.btn).textContent = "重新扫码";
+  }
+};
+const pollQr = async (sessionId) => {
+  try {
+    const data = await api(`/api/quark/login/qr/${encodeURIComponent(sessionId)}`);
+    renderQr(data);
+    if (data.status === "pending") qrPoll.timer = setTimeout(() => pollQr(sessionId), 1500);
+  } catch (err) {
+    stopQrPoll();
+    el(qrIds().hint).textContent = `扫码查询失败：${err.message}`;
+  }
+};
+const startQr = async () => {
+  const isAcct = !cookieKey;
+  const acctMount = el("acct-mount")?.value || "";
+  const row = rows.find((r) => r.key === (cookieKey || rows.find((x) => x.mount === acctMount)?.key));
+  const supported = isAcct ? syncAcctProvider() === "quark" : qrSupported(row);
+  if (!supported) { toast("扫码登录只有夸克网盘支持", "err"); return; }
+  const btn = el(qrIds().btn);
+  btn.textContent = "生成中…";
+  hideQr();
+  try {
+    const data = await api("/api/quark/login/qr", { method: "POST" });
+    qrPoll = { session_id: data.session_id, timer: null };
+    renderQr(data);
+    el(qrIds().btn).textContent = "重新扫码";
+    if (data.status === "pending") qrPoll.timer = setTimeout(() => pollQr(data.session_id), 1200);
+  } catch (err) {
+    el(qrIds().btn).textContent = "扫码登录";
+    toast(`生成二维码失败：${err.message}`, "err");
+  }
+};
+/** 网盘账号的齿轮弹窗：Cookie、下载链接提供方、移除都在这里改。 */
+const openAccountDialog = (key) => {
+  const row = rows.find((r) => r.key === key);
+  if (!row) return;
+  cookieKey = key;
+  hideQr();
+  document.querySelectorAll("#cookie-dialog .qr-only").forEach((node) => node.classList.toggle("hidden", !qrSupported(row)));
+  document.getElementById("acct-qr-btn")?.classList.add("hidden");
+  document.getElementById("acct-qr-box")?.classList.add("hidden");
+  document.getElementById("cookie-qr-start").textContent = "扫码登录";
+  const provider = row.provider_code || row.provider;
+  const aliyunRow = provider === "aliyun";
+  const quarkRow = provider === "quark";
+  const shareRow = true;
+  document.querySelectorAll("#cookie-dialog .quark-only").forEach((node) => node.classList.toggle("hidden", !quarkRow));
+  document.querySelectorAll("#cookie-dialog .share-only").forEach((node) => node.classList.toggle("hidden", !shareRow));
+  document.querySelectorAll("#cookie-dialog .share-both-only").forEach((node) => node.classList.toggle("hidden", !row.share_both));
+  document.getElementById("cookie-share-default").value =
+    row.share_default || (row.share_transfer === false ? "direct" : "transfer");
+  document.querySelectorAll("#cookie-dialog .aliyun-only").forEach((node) => node.classList.toggle("hidden", !aliyunRow));
+  const tianyiRow = provider === "tianyi";
+  document.querySelectorAll("#cookie-dialog .tianyi-only").forEach((node) => node.classList.toggle("hidden", !tianyiRow));
+  const mobileRow = provider === "mobile";
+  document.querySelectorAll("#cookie-dialog .mobile-only").forEach((node) => node.classList.toggle("hidden", !mobileRow));
+  document.getElementById("cookie-clear").textContent = "清空登录凭据";
+  document.getElementById("cookie-clear").classList.toggle("hidden", ![quarkRow, aliyunRow, tianyiRow, mobileRow].some(Boolean));
+  const probeBtn = document.getElementById("cookie-test");
+  probeBtn.classList.toggle("hidden", !row.probe_supported);
+  probeBtn.textContent = row.probe_label || "测试取直链";
+  probeBtn.title = `用这块盘的凭据直接向网盘要一条样本直链（只读 1 字节，不经过 OpenList）`;
+  document.getElementById("cookie-qr-state").textContent = row.provider === "quark" || row.provider_code === "quark" ? (row.has_cookie ? "已登录（Cookie）" : "未登录") : "";
+  stopAliyunPoll();
+  document.getElementById("cookie-aliyun-box").classList.add("hidden");
+  document.getElementById("cookie-aliyun-state").textContent = aliyunRow ? (row.has_refresh_token ? "已登录（refresh_token）" : "未登录") : "";
+  document.getElementById("cookie-refresh-token").value = "";
+  document.getElementById("cookie-refresh-token").placeholder = row.has_refresh_token ? "已保存（留空 = 不改）" : "扫码后自动填，或自己贴";
+  stopTianyiPoll();
+  document.getElementById("cookie-tianyi-box").classList.add("hidden");
+  document.getElementById("cookie-tianyi-state").textContent = tianyiRow ? (row.has_access_token || row.has_refresh_token ? "已登录（access_token + refresh_token）" : "未登录") : "";
+  document.getElementById("cookie-tianyi-refresh").value = "";
+  document.getElementById("cookie-tianyi-access").value = "";
+  document.getElementById("cookie-tianyi-refresh").placeholder = row.has_refresh_token ? "已保存（留空 = 不改）" : "扫码后自动填，或自己贴";
+  stopMobilePoll();
+  document.getElementById("cookie-mobile-box").classList.add("hidden");
+  document.getElementById("cookie-mobile-state").textContent = mobileRow ? (row.has_authorization ? "已登录（authorization）" : "未登录") : "";
+  document.getElementById("cookie-mobile-auth").value = "";
+  document.getElementById("cookie-mobile-auth").placeholder = row.has_authorization ? "已保存（留空 = 不改）" : "扫码后自动填，或自己贴";
+  document.getElementById("cookie-title").textContent = openlistPath(row.mount);
+  document.getElementById("cookie-mount-line").textContent = row.provider_label || "网盘";
+  // 下载链接提供方二选一：只有能直连的盘（夸克 / 阿里云盘）开放这个选项，别的锁死在「OpenList」
+  const direct = Boolean(row.direct_supported && row.direct);
+  const routeSelect = document.getElementById("cookie-route");
+  routeSelect.querySelector('option[value="direct"]').disabled = !row.direct_supported;
+  routeSelect.value = direct ? "direct" : "openlist";
+  document.getElementById("cookie-share-root").value = row.share_root || "pan_download";
+  const box = document.getElementById("cookie-text");
+  box.value = "";
+  box.placeholder = row.has_cookie ? "已保存（留空 = 不改）" : "必填：不填这块盘就用不了";
+  const probe = document.getElementById("cookie-probe");
+  probe.classList.add("hidden");
+  probe.innerHTML = "";
+  document.getElementById("cookie-dialog").showModal();
+};
+
+/** 保存失败时的提示：404 基本只有一个原因——这台服务还在跑旧版本（路由还没注册）。 */
+const saveFailed = (err) => {
+  const hint = err.status === 404 ? "；这台服务还是旧版本，重启一下（systemctl restart pan_download 或 python -m pandl.server）" : "";
+  toast(`保存失败：${err.message}${hint}`, "err");
+};
+
+const saveCookie = async () => {
+  const row = rows.find((r) => r.key === cookieKey);
+  if (!row) return;
+  const aliyunRow = (row.provider_code || row.provider) === "aliyun";
+  const text = document.getElementById("cookie-text").value.trim();
+  const shareRoot = document.getElementById("cookie-share-root").value.trim().replace(/^\/+|\/+$/g, "") || "pan_download";
+  if (/[\/]/.test(shareRoot) || shareRoot === "." || shareRoot === "..") {
+    toast("转存目录只能是一个目录名，不能带 / 或 ..", "err");
+    return;
+  }
+  const direct = document.getElementById("cookie-route").value === "direct" && row.direct_supported;
+  const shareDefault = row.share_both ? document.getElementById("cookie-share-default").value : "";
+  const refreshToken = document.getElementById("cookie-refresh-token").value.trim()
+    || document.getElementById("cookie-tianyi-refresh").value.trim();
+  const access = document.getElementById("cookie-tianyi-access").value.trim();
+  const auth = document.getElementById("cookie-mobile-auth").value.trim();
+  /* 只提交这一块盘改过的字段：后端按盘合并，别的盘一个字段都不碰。
+     凭据留空表示"没改"，别传空串（空串会被当成"清掉"）。 */
+  const patch = { direct, share_root: shareRoot, share_default: shareDefault };
+  if (text) patch.cookie = text;
+  if (refreshToken) patch.refresh_token = refreshToken;
+  if (access) patch.access_token = access;
+  if (auth) patch.authorization = auth;
+  try {
+    await api(`/api/drives/${encodeURIComponent(cookieKey)}`, { method: "PATCH", body: patch });
+    document.getElementById("cookie-dialog").close();
+    toast("已保存", "ok");
+    try { await refresh(); } catch (err) { console.warn("刷新列表失败", err); }
+  } catch (err) { saveFailed(err); }
+};
+
+const clearCookie = async () => {
+  const row = rows.find((r) => r.key === cookieKey);
+  if (!row) return;
+  const code = row.provider_code || row.provider;
+  const isTianyi = code === "tianyi";
+  const isMobile = code === "mobile";
+  const isAliyun = code === "aliyun";
+  const credential = isTianyi
+    ? "access_token + refresh_token"
+    : isMobile
+    ? "authorization"
+    : isAliyun
+    ? "refresh_token"
+    : "Cookie";
+  const question = `清掉这块盘存的登录凭据（${credential}）？清掉后要重新扫码${code === "quark" ? "，下载链接提供方会切回 OpenList" : ""}。`;
+  if (!confirm(question)) return;
+  /* 清空就走单盘保存，显式传空串（空串 = 清掉；不传 = 保留）。 */
+  const patch = isTianyi ? { refresh_token: "", access_token: "" }
+    : isMobile ? { authorization: "", direct: false }
+    : isAliyun ? { refresh_token: "" }
+    : { cookie: "", direct: false };
+  try {
+    await api(`/api/drives/${encodeURIComponent(cookieKey)}`, { method: "PATCH", body: patch });
+    document.getElementById("cookie-dialog").close();
+    toast(code === "quark" ? "登录凭据已清空，下载链接提供方切回 OpenList" : "登录凭据已清空", "ok");
+    await refresh();
+  } catch (err) { saveFailed(err); }
+};
+
+/** 弹窗里这只按钮：拿上面还没保存的凭据试一次（夸克用 Cookie，阿里云盘用 refresh_token）。 */
+const testCookieInDialog = async () => {
+  const row = rows.find((r) => r.key === cookieKey);
+  const box = document.getElementById("cookie-probe");
+  const aliyun = (row.provider_code || row.provider) === "aliyun";
+  const label = row.provider_label || "网盘";
+  box.classList.remove("hidden");
+  box.innerHTML = `<p class="hint">正在读账号、取一条样本直链…</p>`;
+  const provider = row.provider_code || row.provider;
+  const body = provider === "aliyun"
+    ? { refresh_token: document.getElementById("cookie-refresh-token").value.trim() }
+    : provider === "tianyi"
+      ? { access_token: document.getElementById("cookie-tianyi-access").value.trim() }
+      : provider === "mobile"
+        ? { authorization: document.getElementById("cookie-mobile-auth").value.trim() }
+        : { cookie: document.getElementById("cookie-text").value.trim() };
+  try {
+    const res = await api(`/api/drives/${encodeURIComponent(cookieKey)}/probe-direct`, {
+      method: "POST",
+      body,
+    });
+    const level = res.level === "green" ? "g" : res.level === "yellow" ? "y" : "r";
+    box.innerHTML = `
+      <div class="health"><b>用${esc(label)}直连</b><span class="dot ${level}"></span><span class="stamp" title="测试时间：${esc(res.checked_at)}">${res.checked_at ? `测试时间：<span class="clock">${esc(healthClock(res.checked_at))}</span>` : ""}</span></div>
+      <p class="hint">${esc(res.message || (res.ok ? "通了" : "不通"))}</p>`;
+  } catch (err) {
+    box.innerHTML = `<p class="hint">用${esc(label)}直连失败：${esc(err.message)}</p>`;
+  }
+};
+
+document.getElementById("accounts").addEventListener("click", (ev) => {
+  const btn = ev.target.closest("button[data-acct]");
+  if (!btn) return;
+  const key = btn.closest("tr[data-key]").dataset.key;
+  if (btn.dataset.acct === "settings") openAccountDialog(key);
+});
+
+document.getElementById("cookie-save").addEventListener("click", saveCookie);
+document.getElementById("cookie-clear").addEventListener("click", clearCookie);
+document.getElementById("cookie-remove").addEventListener("click", () => removeDrive(cookieKey));
+document.getElementById("cookie-test").addEventListener("click", testCookieInDialog);
+/* ---------- 扫码登录：和夸克那条并行，互不影响 ---------- */
+/* 二维码只用来"证明这台手机同意登录"，换回来的是 refresh_token（长期凭据），
+   不是 Cookie：阿里云盘的直连接口认的是它。 */
+let aliyunPoll = { session_id: "", timer: null };
+
+const stopAliyunPoll = (cancel = true) => {
+  if (aliyunPoll.timer) clearTimeout(aliyunPoll.timer);
+  const sid = aliyunPoll.session_id;
+  aliyunPoll = { session_id: "", timer: null };
+  if (cancel && sid) {
+    api(`/api/netdisk/login/aliyun/${encodeURIComponent(sid)}`, { method: "DELETE" }).catch(() => {});
+  }
+};
+
+const renderAliyunQr = (data) => {
+  const box = document.getElementById("cookie-aliyun-box");
+  const image = document.getElementById("cookie-aliyun-image");
+  const hint = document.getElementById("cookie-aliyun-hint");
+  if (data.qr_svg) image.innerHTML = data.qr_svg;
+  box.classList.remove("hidden");
+  hint.textContent = data.message || "用手机阿里云盘扫码，扫完在手机上确认";
+  if (data.status === "confirmed") {
+    stopAliyunPoll(false);
+    document.getElementById("cookie-aliyun-state").textContent = "已登录，记得点下面的「保存」";
+    hint.textContent = "登录成功";
+  } else if (data.status === "expired" || data.status === "failed") {
+    stopAliyunPoll(false);
+    document.getElementById("cookie-aliyun-start").textContent = "重新扫码";
+  }
+};
+
+const claimAliyun = async (sessionId) => {
+  const got = await api(`/api/netdisk/login/aliyun/${encodeURIComponent(sessionId)}/claim`, { method: "POST" });
+  document.getElementById("cookie-refresh-token").value = got.refresh_token || "";
+  document.getElementById("cookie-aliyun-state").textContent = got.nickname
+    ? `已登录：${got.nickname}` : "已登录，记得点下面的「保存」";
+  toast("阿里云盘登录成功，点「保存」写进配置", "ok");
+};
+
+const pollAliyun = async (sessionId) => {
+  try {
+    const data = await api(`/api/netdisk/login/aliyun/${encodeURIComponent(sessionId)}`);
+    renderAliyunQr(data);
+    if (data.status === "pending") aliyunPoll.timer = setTimeout(() => pollAliyun(sessionId), 1500);
+    else if (data.status === "confirmed") await claimAliyun(sessionId);
+  } catch (err) {
+    stopAliyunPoll(false);
+    document.getElementById("cookie-aliyun-hint").textContent = `扫码查询失败：${err.message}`;
+  }
+};
+
+const startAliyunLogin = async () => {
+  const btn = document.getElementById("cookie-aliyun-start");
+  btn.textContent = "生成中…";
+  stopAliyunPoll();
+  document.getElementById("cookie-aliyun-box").classList.add("hidden");
+  document.getElementById("cookie-aliyun-state").textContent = "";
+  try {
+    const data = await api("/api/netdisk/login/aliyun/start", { method: "POST" });
+    aliyunPoll = { session_id: data.session_id, timer: null };
+    renderAliyunQr(data);
+    btn.textContent = "重新扫码";
+    if (data.status === "pending") aliyunPoll.timer = setTimeout(() => pollAliyun(data.session_id), 1500);
+  } catch (err) {
+    btn.textContent = "扫码登录";
+    toast(`生成二维码失败：${err.message}`, "err");
+  }
+};
+
+let tianyiPoll = { session_id: "", timer: null };
+
+const stopTianyiPoll = (cancel = true) => {
+  if (tianyiPoll.timer) clearTimeout(tianyiPoll.timer);
+  const sid = tianyiPoll.session_id;
+  tianyiPoll = { session_id: "", timer: null };
+  if (cancel && sid) {
+    api(`/api/netdisk/login/tianyi/${encodeURIComponent(sid)}`, { method: "DELETE" }).catch(() => {});
+  }
+};
+
+const renderTianyiQr = (data) => {
+  const box = document.getElementById("cookie-tianyi-box");
+  const image = document.getElementById("cookie-tianyi-image");
+  const hint = document.getElementById("cookie-tianyi-hint");
+  if (data.image) image.innerHTML = `<img alt="天翼云盘登录二维码" src="${data.image}" />`;
+  box.classList.remove("hidden");
+  hint.textContent = data.message || "用手机天翼云盘（或 189 App）扫码，扫完在手机上确认";
+  if (data.status === "confirmed") {
+    stopTianyiPoll(false);
+    document.getElementById("cookie-tianyi-state").textContent = "已登录，记得点下面的「保存」";
+    hint.textContent = "登录成功";
+  } else if (data.status === "expired" || data.status === "failed") {
+    stopTianyiPoll(false);
+    document.getElementById("cookie-tianyi-start").textContent = "重新扫码";
+  }
+};
+
+const claimTianyi = async (sessionId) => {
+  const got = await api(`/api/netdisk/login/tianyi/${encodeURIComponent(sessionId)}/claim`, { method: "POST" });
+  document.getElementById("cookie-tianyi-refresh").value = got.refresh_token || "";
+  document.getElementById("cookie-tianyi-access").value = got.access_token || "";
+  const routeSelect = document.getElementById("cookie-route");
+  if (!routeSelect.querySelector('option[value="direct"]').disabled) routeSelect.value = "direct";
+  const probed = got.probe ? `；${got.probe}` : "";
+  document.getElementById("cookie-tianyi-state").textContent =
+    (got.nickname ? `已登录：${got.nickname}` : "已登录") + probed;
+  toast(`天翼云盘登录成功${got.probe ? "：" + got.probe : ""}，点「保存」写进配置`, got.probe && got.probe.includes("没通") ? "err" : "ok");
+};
+
+const pollTianyi = async (sessionId) => {
+  try {
+    const data = await api(`/api/netdisk/login/tianyi/${encodeURIComponent(sessionId)}`);
+    renderTianyiQr(data);
+    if (data.status === "pending" || data.status === "scanned") {
+      tianyiPoll.timer = setTimeout(() => pollTianyi(sessionId), 1500);
+    } else if (data.status === "confirmed") {
+      await claimTianyi(sessionId);
+    }
+  } catch (err) {
+    stopTianyiPoll(false);
+    document.getElementById("cookie-tianyi-hint").textContent = `扫码查询失败：${err.message}`;
+  }
+};
+
+const startTianyiLogin = async () => {
+  const btn = document.getElementById("cookie-tianyi-start");
+  btn.textContent = "生成中…";
+  stopTianyiPoll();
+  document.getElementById("cookie-tianyi-box").classList.add("hidden");
+  document.getElementById("cookie-tianyi-state").textContent = "";
+  try {
+    const data = await api("/api/netdisk/login/tianyi/start", { method: "POST" });
+    tianyiPoll = { session_id: data.session_id, timer: null };
+    renderTianyiQr(data);
+    btn.textContent = "重新扫码";
+    tianyiPoll.timer = setTimeout(() => pollTianyi(data.session_id), 1500);
+  } catch (err) {
+    btn.textContent = "扫码登录";
+    toast(`生成二维码失败：${err.message}`, "err");
+  }
+};
+
+let mobilePoll = { session_id: "", timer: null };
+
+const stopMobilePoll = (cancel = true) => {
+  if (mobilePoll.timer) clearTimeout(mobilePoll.timer);
+  const sid = mobilePoll.session_id;
+  mobilePoll = { session_id: "", timer: null };
+  if (cancel && sid) {
+    api(`/api/netdisk/login/mobile/${encodeURIComponent(sid)}`, { method: "DELETE" }).catch(() => {});
+  }
+};
+
+const renderMobileQr = (data) => {
+  const box = document.getElementById("cookie-mobile-box");
+  const image = document.getElementById("cookie-mobile-image");
+  const hint = document.getElementById("cookie-mobile-hint");
+  if (data.image) image.innerHTML = `<img alt="移动云盘登录二维码" src="${data.image}" />`;
+  box.classList.remove("hidden");
+  hint.textContent = data.message || "用手机移动云盘 App 扫一扫，扫完在手机上确认";
+  if (data.status === "confirmed") {
+    stopMobilePoll(false);
+    document.getElementById("cookie-mobile-state").textContent = "已登录，记得点下面的「保存」";
+    hint.textContent = "登录成功";
+  } else if (data.status === "expired" || data.status === "failed" || data.status === "cancelled") {
+    stopMobilePoll(false);
+    document.getElementById("cookie-mobile-start").textContent = "重新扫码";
+  }
+};
+
+const claimMobile = async (sessionId) => {
+  const got = await api(`/api/netdisk/login/mobile/${encodeURIComponent(sessionId)}/claim`, { method: "POST" });
+  document.getElementById("cookie-mobile-auth").value = got.authorization || "";
+  const routeSelect = document.getElementById("cookie-route");
+  if (!routeSelect.querySelector('option[value="direct"]').disabled) routeSelect.value = "direct";
+  const probed = got.probe ? `；${got.probe}` : "";
+  document.getElementById("cookie-mobile-state").textContent = "已登录" + probed;
+  toast(`移动云盘登录成功${got.probe ? "：" + got.probe : ""}，点「保存」写进配置`, got.probe && got.probe.includes("没通") ? "err" : "ok");
+};
+
+const pollMobile = async (sessionId) => {
+  try {
+    const data = await api(`/api/netdisk/login/mobile/${encodeURIComponent(sessionId)}`);
+    renderMobileQr(data);
+    if (data.status === "pending" || data.status === "scanned") {
+      mobilePoll.timer = setTimeout(() => pollMobile(sessionId), 1500);
+    } else if (data.status === "confirmed") {
+      await claimMobile(sessionId);
+    }
+  } catch (err) {
+    stopMobilePoll(false);
+    document.getElementById("cookie-mobile-hint").textContent = `扫码查询失败：${err.message}`;
+  }
+};
+
+const startMobileLogin = async () => {
+  const btn = document.getElementById("cookie-mobile-start");
+  btn.textContent = "生成中…";
+  stopMobilePoll();
+  document.getElementById("cookie-mobile-box").classList.add("hidden");
+  document.getElementById("cookie-mobile-state").textContent = "";
+  try {
+    const data = await api("/api/netdisk/login/mobile/start", { method: "POST" });
+    mobilePoll = { session_id: data.session_id, timer: null };
+    renderMobileQr(data);
+    btn.textContent = "重新扫码";
+    mobilePoll.timer = setTimeout(() => pollMobile(data.session_id), 1500);
+  } catch (err) {
+    btn.textContent = "扫码登录";
+    toast(`生成二维码失败：${err.message}`, "err");
+  }
+};
+
+document.getElementById("cookie-mobile-start").addEventListener("click", () => startMobileLogin());
+document.getElementById("cookie-dialog").addEventListener("close", () => stopMobilePoll());
+
+document.getElementById("cookie-tianyi-start").addEventListener("click", () => startTianyiLogin());
+document.getElementById("cookie-dialog").addEventListener("close", () => stopTianyiPoll());
+
+document.getElementById("cookie-aliyun-start").addEventListener("click", () => startAliyunLogin());
+document.getElementById("cookie-dialog").addEventListener("close", () => stopAliyunPoll());
+
+document.getElementById("cookie-qr-start").addEventListener("click", () => startQr().catch((err) => toast(err.message, "err")));
+document.getElementById("acct-qr-btn").addEventListener("click", () => startQr().catch((err) => toast(err.message, "err")));
+document.getElementById("cookie-dialog").addEventListener("close", hideQr);
+document.getElementById("acct-dialog").addEventListener("close", hideQr);
+document.querySelector("#cookie-dialog form").addEventListener("submit", (ev) => ev.preventDefault());
+document.getElementById("cookie-dialog").addEventListener("click", (ev) => {
+  if (ev.target === ev.currentTarget || ev.target.closest("[data-close]")) ev.currentTarget.close();
+});
+
+Promise.all([loadMounts(), refresh()]).then(() => {
+  openPath("").catch((e) => toast(e.message, "err"));
+  // OpenList 的连通状态在顶栏（common.js 统一画），这里不再单独测
+}).catch((e) => toast(e.message, "err"));
+</script>
+</body>
+</html>

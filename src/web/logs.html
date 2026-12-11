@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="dark light" />
+<!-- 手机浏览器地址栏/状态栏跟着配色走：暗色用页面底色，浅色用亮色底 -->
+<meta name="theme-color" content="#14171c" media="(prefers-color-scheme: dark)" />
+<meta name="theme-color" content="#f1f4f9" media="(prefers-color-scheme: light)" />
+<script src="/static/theme.js"></script>
+<script src="/static/labels.js"></script>
+<title>记录</title>
+<link rel="stylesheet" href="/static/app.css" />
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
+<link rel="icon" type="image/png" sizes="32x32" href="/static/icon-32.png" />
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
+</head>
+<body class="page-shell page-logs">
+<div class="app">
+  <header class="topbar ol-topbar">
+    <a class="ol-brand" href="/" title="回到下载任务" aria-label="回到下载任务">
+      <span class="ol-logo" aria-hidden="true"><svg viewBox="0 0 64 64" width="20" height="20" fill="currentColor"><rect x="12" y="20" width="40" height="7" rx="4"/><circle cx="32" cy="17" r="9.5"/><circle cx="19" cy="20" r="6.5"/><circle cx="45" cy="20" r="6.5"/><rect x="25.5" y="35" width="13" height="9"/><path d="M19 44H45L32 58z"/></svg></span>
+    </a>
+    <nav class="ol-links">
+      <a href="/">下载任务</a>
+      <a href="/drives" data-label-title="navDrivesTitle" title="OpenList 挂载 + 各家账号">网盘</a>
+      <a href="/settings">设置</a>
+      <a href="/logs" class="on">记录</a>
+    </nav>
+  <div id="tb-health" class="tb-health"></div>
+  </header>
+
+  <main class="main">
+    <div class="wrap logs-wrap">
+      <div class="page-head">
+        <h1>记录</h1>
+        <div class="page-actions">
+          <span class="hint" id="log-meta"></span>
+          <button class="btn btn-sm" id="btn-refresh">刷新</button>
+        </div>
+      </div>
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>事件</h2>
+            <p class="panel-desc">任务进度、失败重试、设置改动；任务页只管任务本身</p>
+          </div>
+          <div class="log-filters">
+            <div class="chips" id="levels"></div>
+            <select id="job-filter" aria-label="按任务过滤"><option value="">全部任务</option></select>
+          </div>
+        </div>
+        <div class="panel-body tight"><div class="events tall" id="events"><p class="empty">读取中…</p></div></div>
+        <div class="rail-foot" id="pool-info">读取中…</div>
+      </section>
+    </div>
+  </main>
+</div>
+<script src="/static/common.js"></script>
+<script>
+let level = "";
+let jobId = "";
+
+const LEVELS = [["", "全部"], ["error", "错误"], ["warn", "警告"], ["info", "信息"]];
+const LEVEL_TEXT = { error: "错误", warn: "警告", info: "信息" };
+
+/** 记录页跨天，时间要带日期；只到秒，够对时间线了。 */
+const stamp = (ts) => {
+  const d = new Date(ts * 1000);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+};
+
+const renderLevels = (counts) => {
+  const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
+  document.getElementById("levels").innerHTML = LEVELS.map(([key, label]) => {
+    const n = key ? (counts[key] || 0) : total;
+    return `<button class="chip${key === level ? " on" : ""}" data-level="${key}" type="button">${label}<span class="n">${n}</span></button>`;
+  }).join("");
+};
+
+const renderEvents = (events) => {
+  const box = document.getElementById("events");
+  if (!events.length) { box.innerHTML = `<p class="empty">没有记录</p>`; return; }
+  box.innerHTML = events.map((e) => {
+    // 大多数是 info，级别只在 warn/error 上贴标签，免得整屏都是徽章
+    const tag = e.level === "info" ? "" : `<span class="pill ${e.level === "error" ? "r" : "y"}">${esc(LEVEL_TEXT[e.level] || e.level)}</span>`;
+    const job = e.job_id
+      ? `<a class="joblink" href="/#job=${encodeURIComponent(e.job_id)}" title="回到这个任务">${esc(e.job_name || e.job_id)}</a>`
+      : "";
+    return `<div class="event ${esc(e.level)}">
+      <span class="t">${stamp(e.ts)}</span>
+      ${tag}${job}
+      <span class="msg">${esc(e.message)}</span>
+    </div>`;
+  }).join("");
+};
+
+const load = async () => {
+  const query = new URLSearchParams({ limit: "300" });
+  if (level) query.set("level", level);
+  if (jobId) query.set("job_id", jobId);
+  try {
+    const data = await api(`/api/events?${query}`);
+    renderLevels(data.counts || {});
+    renderEvents(data.events || []);
+    document.getElementById("log-meta").textContent =
+      `最近 ${data.limit} 条 · ${new Date().toLocaleTimeString("zh-CN", { hour12: false })} 更新`;
+  } catch (err) {
+    toast(`读取记录失败：${err.message}`, "err");
+  }
+};
+
+const loadJobs = async () => {
+  try {
+    const data = await api("/api/overview");
+    const jobs = data.jobs || [];
+    const select = document.getElementById("job-filter");
+    select.innerHTML = `<option value="">全部任务</option>`
+      + jobs.map((j) => `<option value="${esc(j.id)}">${esc(j.name)}</option>`).join("");
+    select.value = jobs.some((j) => j.id === jobId) ? jobId : "";
+    jobId = select.value;
+    document.getElementById("pool-info").innerHTML = [
+      `aria2 <b>${esc(data.aria2 || "未配置")}</b>`,
+      `排队 <b>${esc(data.pool?.queue_pause_threshold ?? "—")}</b> / 恢复 <b>${esc(data.pool?.queue_resume_threshold ?? "—")}</b>`,
+    ].join("<br />");
+  } catch (err) {
+    document.getElementById("pool-info").textContent = "任务列表读取失败";
+  }
+};
+
+document.getElementById("levels").addEventListener("click", (ev) => {
+  const chip = ev.target.closest("[data-level]");
+  if (!chip) return;
+  level = chip.dataset.level || "";
+  load();
+});
+
+document.getElementById("job-filter").addEventListener("change", (ev) => {
+  jobId = ev.target.value;
+  load();
+});
+
+document.getElementById("btn-refresh").addEventListener("click", () => load());
+
+loadJobs().then(load);
+setInterval(() => { if (!document.hidden) load(); }, 5000);
+</script>
+</body>
+</html>

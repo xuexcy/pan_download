@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="dark light" />
+<!-- 手机浏览器地址栏/状态栏跟着配色走：暗色用页面底色，浅色用亮色底 -->
+<meta name="theme-color" content="#14171c" media="(prefers-color-scheme: dark)" />
+<meta name="theme-color" content="#f1f4f9" media="(prefers-color-scheme: light)" />
+<script src="/static/theme.js"></script>
+<title>访问码 · pan_download</title>
+<link rel="stylesheet" href="/static/app.css" />
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
+<link rel="icon" type="image/png" sizes="32x32" href="/static/icon-32.png" />
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
+<meta name="robots" content="noindex" />
+</head>
+<body class="page-login">
+<main class="login-wrap">
+  <form class="panel login-card" id="login-form" method="post" action="/api/auth/login">
+    <span class="ol-logo login-mark" aria-hidden="true"><svg viewBox="0 0 64 64" width="20" height="20" fill="currentColor"><rect x="12" y="20" width="40" height="7" rx="4"/><circle cx="32" cy="17" r="9.5"/><circle cx="19" cy="20" r="6.5"/><circle cx="45" cy="20" r="6.5"/><rect x="25.5" y="35" width="13" height="9"/><path d="M19 44H45L32 58z"/></svg></span>
+    <h1>pan_download</h1>
+    <p class="login-sub" id="login-sub">这个界面设了访问码，输入后进入</p>
+    <label class="field">
+      <span>访问码</span>
+      <input type="password" id="login-code" autocomplete="current-password" spellcheck="false" autofocus />
+    </label>
+    <p class="hint err" id="login-error" hidden></p>
+    <button class="btn btn-primary login-go" id="login-go" type="submit">进入</button>
+    <p class="hint login-foot" id="login-foot"></p>
+  </form>
+</main>
+<script>
+/* 只认站内路径：next 要排除 //evil.com 这种协议相对写法，否则会被当成跳板。 */
+const nextUrl = (() => {
+  const raw = new URLSearchParams(location.search).get("next") || "/";
+  return raw.startsWith("/") && !raw.startsWith("//") ? raw : "/";
+})();
+
+const elCode = document.getElementById("login-code");
+const elError = document.getElementById("login-error");
+const elGo = document.getElementById("login-go");
+const elSub = document.getElementById("login-sub");
+const elFoot = document.getElementById("login-foot");
+
+const fail = (message) => {
+  elError.textContent = message;
+  elError.hidden = !message;
+  elGo.disabled = false;
+};
+
+const enter = (days) => {
+  elSub.textContent = "验证通过，正在进入…";
+  elFoot.textContent = days ? `这台浏览器 ${days} 天内不用再输` : "";
+  location.replace(nextUrl);
+};
+
+document.getElementById("login-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const code = elCode.value.trim();
+  if (!code) { fail("先填访问码"); elCode.focus(); return; }
+  elGo.disabled = true;
+  elError.hidden = true;
+  try {
+    const res = await fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    if (data.enabled === false) { location.replace(nextUrl); return; }
+    enter(data.session_days);
+  } catch (err) {
+    fail(err.message || "登录失败");
+    elCode.select();
+  }
+});
+
+/* 打开就先问一次：没开启访问码、或者这台浏览器已经验过，直接进，不让人白输一遍。 */
+(async () => {
+  try {
+    const res = await fetch("/api/auth/state");
+    const state = await res.json();
+    if (!state.enabled || state.authenticated) { location.replace(nextUrl); return; }
+    elFoot.textContent = state.session_days
+      ? `验证后这台浏览器 ${state.session_days} 天内不用再输`
+      : "";
+  } catch {
+    // 拿不到状态就照常显示表单，提交时再报错
+  }
+  elCode.focus();
+})();
+</script>
+</body>
+</html>

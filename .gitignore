@@ -1,0 +1,28 @@
+conf/pool.yaml
+conf/settings.json
+data/
+.token.tmp
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+*.egg-info/
+# agent 现场的临时产物（截图/浏览器 profile/临时下载），脚本与笔记仍入库
+.agent/shots/*.tmp
+.agent/chrome-profile*/
+.agent/uv-cache/
+.agent/tmp/
+.agent/run/
+.agent/verify_capacity/
+.agent/tmp_pick_job/
+.agent/tmp_access/
+.agent/fnos_recon/
+.agent/ariang_ref.html
+.agent/*.log
+
+# 视觉插件的截图产物
+.dsh-vision-router/
+
+# agent 现场材料（截图/探针/备份）一律不入库：里面有真 Cookie 与库快照
+.agent/

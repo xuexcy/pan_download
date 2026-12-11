@@ -1,0 +1,103 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+  body{margin:0;background:#f7f8fa;font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+  .wrap{width:1240px;padding:28px 30px 24px}
+  h1{font-size:22px;margin:0 0 4px;color:#1f2328;font-weight:600}
+  p.sub{margin:0 0 18px;color:#6b7280;font-size:13px}
+  svg{display:block}
+</style></head><body><div class="wrap">
+<h1>四家网盘下载方案（当前）</h1>
+<p class="sub">公共骨架 + 三条分支：直读 / 转存 / 待测</p>
+<svg width="1180" height="800" viewBox="0 0 1180 800" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#94a3b8"/>
+    </marker>
+    <marker id="arG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/>
+    </marker>
+    <marker id="arB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/>
+    </marker>
+  </defs>
+
+  <!-- step 1 -->
+  <rect x="450" y="8" width="280" height="48" rx="10" fill="#1f2937"/>
+  <text x="590" y="38" text-anchor="middle" fill="#fff" font-size="16">分享链接（+提取码）</text>
+  <line x1="590" y1="56" x2="590" y2="92" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+
+  <rect x="450" y="94" width="280" height="52" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="1.4"/>
+  <text x="590" y="116" text-anchor="middle" font-size="15" fill="#111827">① 解析分享 / 列清单</text>
+  <text x="590" y="135" text-anchor="middle" font-size="12" fill="#6b7280">fileId · 大小 · 目录结构</text>
+
+  <!-- split lines -->
+  <line x1="590" y1="146" x2="590" y2="168" stroke="#94a3b8" stroke-width="1.6"/>
+  <line x1="205" y1="168" x2="975" y2="168" stroke="#94a3b8" stroke-width="1.6"/>
+  <line x1="205" y1="168" x2="205" y2="196" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+  <line x1="590" y1="168" x2="590" y2="196" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+  <line x1="975" y1="168" x2="975" y2="196" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+
+  <!-- branch A -->
+  <rect x="55" y="198" width="300" height="120" rx="10" fill="#ecfdf5" stroke="#34d399" stroke-width="1.4"/>
+  <text x="205" y="222" text-anchor="middle" font-size="15" fill="#065f46" font-weight="600">直读型 · 阿里 / 115</text>
+  <text x="205" y="246" text-anchor="middle" font-size="12.5" fill="#065f46">阿里需先挂 aliyundrive_share 存储</text>
+  <text x="205" y="265" text-anchor="middle" font-size="12.5" fill="#065f46">（一分享一存储）115 已挂载即可</text>
+  <text x="205" y="290" text-anchor="middle" font-size="12" fill="#047857">不占自己容量 · 不绕 OpenList</text>
+
+  <!-- branch B -->
+  <rect x="430" y="198" width="320" height="120" rx="10" fill="#fff7ed" stroke="#fb923c" stroke-width="1.4"/>
+  <text x="590" y="222" text-anchor="middle" font-size="15" fill="#9a3412" font-weight="600">转存型 · 夸克 / 天翼</text>
+  <text x="590" y="246" text-anchor="middle" font-size="12.5" fill="#9a3412">分享拿不到下载地址，先存进自己盘</text>
+  <text x="590" y="265" text-anchor="middle" font-size="12.5" fill="#9a3412">夸克 10GB · 天翼 30GB，必须分批</text>
+  <text x="590" y="290" text-anchor="middle" font-size="12" fill="#c2410c">占自己容量 · 下完立刻删</text>
+
+  <!-- branch C -->
+  <rect x="830" y="198" width="290" height="120" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.4" stroke-dasharray="5 4"/>
+  <text x="975" y="222" text-anchor="middle" font-size="15" fill="#334155" font-weight="600">待测 · 移动云盘</text>
+  <text x="975" y="246" text-anchor="middle" font-size="12.5" fill="#475569">139Yun 存储 api_url 为空</text>
+  <text x="975" y="265" text-anchor="middle" font-size="12.5" fill="#475569">授权过期 + 需 sms_code</text>
+  <text x="975" y="290" text-anchor="middle" font-size="12" fill="#64748b">先修挂载，后续全走不通</text>
+
+  <!-- merge to fs/get -->
+  <line x1="205" y1="318" x2="205" y2="352" stroke="#34d399" stroke-width="1.6"/>
+  <line x1="590" y1="318" x2="590" y2="352" stroke="#fb923c" stroke-width="1.6"/>
+  <line x1="975" y1="318" x2="975" y2="352" stroke="#cbd5e1" stroke-width="1.6" stroke-dasharray="4 4"/>
+  <line x1="205" y1="352" x2="975" y2="352" stroke="#94a3b8" stroke-width="1.6"/>
+  <line x1="590" y1="352" x2="590" y2="382" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+
+  <!-- fs/get -->
+  <rect x="400" y="384" width="380" height="62" rx="10" fill="#eff6ff" stroke="#60a5fa" stroke-width="1.4"/>
+  <text x="590" y="408" text-anchor="middle" font-size="15" fill="#1e3a8a" font-weight="600">② OpenList fs/get → raw_url + header</text>
+  <text x="590" y="430" text-anchor="middle" font-size="12" fill="#1d4ed8">阿里/115/天翼 header 空 · 夸克 需 Cookie/UA</text>
+  <line x1="590" y1="446" x2="590" y2="478" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+
+  <!-- aria2 -->
+  <rect x="400" y="480" width="380" height="62" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="1.4"/>
+  <text x="590" y="504" text-anchor="middle" font-size="15" fill="#111827" font-weight="600">③ 提交 aria2</text>
+  <text x="590" y="526" text-anchor="middle" font-size="12" fill="#6b7280">addUri(url, dir, header[])</text>
+
+  <!-- stage note -->
+  <rect x="800" y="470" width="330" height="82" rx="8" fill="#fefce8" stroke="#facc15" stroke-width="1.2"/>
+  <text x="818" y="492" font-size="12.5" fill="#713f12" font-weight="600">阶段一：url 用 /d/&lt;path&gt;?sign=</text>
+  <text x="818" y="510" font-size="12" fill="#713f12">阿里/天翼/115 → 302；夸克 → 真代理</text>
+  <text x="818" y="530" font-size="12.5" fill="#713f12" font-weight="600">阶段二：url 用 raw_url + header[]</text>
+  <text x="818" y="546" font-size="12" fill="#713f12">夸克不再绕 OpenList</text>
+
+  <line x1="590" y1="542" x2="590" y2="574" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+
+  <!-- poll -->
+  <rect x="400" y="576" width="380" height="62" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="1.4"/>
+  <text x="590" y="600" text-anchor="middle" font-size="15" fill="#111827" font-weight="600">④ 轮询 → 失败重取</text>
+  <text x="590" y="622" text-anchor="middle" font-size="12" fill="#6b7280">tellStatus 出错 → 重新 fs/get → changeUri / 重下</text>
+  <line x1="590" y1="638" x2="590" y2="670" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+
+  <!-- verify -->
+  <rect x="400" y="672" width="380" height="52" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="1.4"/>
+  <text x="590" y="694" text-anchor="middle" font-size="15" fill="#111827" font-weight="600">⑤ 校验 → 落到目标目录</text>
+  <text x="590" y="712" text-anchor="middle" font-size="12" fill="#6b7280">大小 / 类型吻合才算完成</text>
+  <line x1="590" y1="724" x2="590" y2="752" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+
+  <!-- cleanup -->
+  <rect x="400" y="754" width="380" height="42" rx="10" fill="#1f2937"/>
+  <text x="590" y="781" text-anchor="middle" fill="#fff" font-size="15">⑥ 删云端副本 → 释放容量给下一批</text>
+</svg>
+</div></body></html>

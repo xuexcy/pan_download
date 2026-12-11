@@ -1,0 +1,28 @@
+[project]
+name = "pandl"
+version = "0.1.0"
+description = "多网盘下载池：只读复用 OpenList 的挂载与直链，把下载交给 aria2"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "httpx>=0.27",
+    "PyYAML>=6.0",
+    "segno>=1.6",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "pytest-asyncio>=0.23"]
+# MCP 入口（/mcp）是可选的：不装它，网页和下载照常跑，只是没有 agent 接口
+mcp = ["fastmcp>=2.0"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["src/server"]
+
+# 后端在 src/server，前端静态页在 src/web；两者都不进 wheel，按仓库布局就地读。
+[tool.setuptools]
+package-dir = {"" = "src/server"}
+packages = ["pandl"]

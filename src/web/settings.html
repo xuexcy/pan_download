@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="dark light" />
+<!-- 手机浏览器地址栏/状态栏跟着配色走：暗色用页面底色，浅色用亮色底 -->
+<meta name="theme-color" content="#14171c" media="(prefers-color-scheme: dark)" />
+<meta name="theme-color" content="#f1f4f9" media="(prefers-color-scheme: light)" />
+<script src="/static/theme.js"></script>
+<script src="/static/labels.js"></script>
+<title>设置</title>
+<link rel="stylesheet" href="/static/app.css" />
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
+<link rel="icon" type="image/png" sizes="32x32" href="/static/icon-32.png" />
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
+</head>
+<body class="page-shell page-settings">
+<div class="app">
+  <header class="topbar ol-topbar">
+    <a class="ol-brand" href="/" title="回到下载任务" aria-label="回到下载任务">
+      <span class="ol-logo" aria-hidden="true"><svg viewBox="0 0 64 64" width="20" height="20" fill="currentColor"><rect x="12" y="20" width="40" height="7" rx="4"/><circle cx="32" cy="17" r="9.5"/><circle cx="19" cy="20" r="6.5"/><circle cx="45" cy="20" r="6.5"/><rect x="25.5" y="35" width="13" height="9"/><path d="M19 44H45L32 58z"/></svg></span>
+    </a>
+    <nav class="ol-links">
+      <a href="/">下载任务</a>
+      <a href="/drives" data-label-title="navDrivesTitle" title="OpenList 挂载 + 各家账号">网盘</a>
+      <a href="/settings" class="on">设置</a>
+      <a href="/logs">记录</a>
+    </nav>
+  <div id="tb-health" class="tb-health"></div>
+  </header>
+
+  <main class="main">
+    <div class="wrap settings-wrap">
+      <div class="page-head">
+        <h1>设置</h1>
+        <div class="page-actions">
+          <button class="btn btn-sm btn-ghost" id="btn-reset" title="删掉网页保存的覆盖层，回到 conf/pool.yaml">还原默认</button>
+          <button class="btn btn-sm btn-primary" id="btn-save">保存并生效</button>
+        </div>
+      </div>
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>OpenList</h2>
+          </div>
+          <div class="health" id="h-openlist">
+            <span class="dot"></span><span class="msg">未测试</span><span class="stamp"></span>
+            <button class="btn btn-sm" id="test-openlist">测试</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="row">
+            <div class="field" style="flex:2 1 20rem">
+              <label for="ol-url">地址</label>
+              <input type="text" id="ol-url" placeholder="http://192.168.1.100:5255" />
+            </div>
+            <div class="field" style="flex:2 1 18rem">
+              <label for="ol-token">token</label>
+              <input type="text" id="ol-token" autocomplete="off" spellcheck="false" />
+            </div>
+            <div class="field">
+              <label for="ol-timeout">超时（秒）</label>
+              <input type="number" id="ol-timeout" min="1" step="1" />
+            </div>
+          </div>
+          <p class="hint">容量全是「—」时，去 OpenList 后台 → 设置 → 样式关掉「隐藏驱动详情信息」。</p>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <div class="head-main">
+            <h2>aria2</h2>
+            <label class="head-pick" for="default-aria2">默认套件</label>
+            <select id="default-aria2" aria-label="默认套件"></select>
+          </div>
+          <button class="btn btn-sm icon-btn" id="btn-add-aria2" type="button" title="添加一套 aria2" aria-label="添加一套 aria2">+</button>
+        </div>
+        <div class="panel-body" id="aria2-box"></div>
+        <p class="hint panel-foot" id="aria2-hint"></p>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <div><h2>任务池</h2><p class="panel-desc">提交节奏、排队水位、失败重试节奏。并发和一次塞多少都由 aria2 控制，这里只管「什么时候别再递」</p></div>
+        </div>
+        <div class="panel-body">
+          <div class="row">
+            <div class="field"><label for="p-poll">轮询间隔（秒）</label><input type="number" id="p-poll" min="1" step="1" /></div>
+          </div>
+          <div class="row">
+            <div class="field"><label for="p-attempts">最大尝试次数</label><input type="number" id="p-attempts" min="1" step="1" /></div>
+            <div class="field"><label for="p-backoff">退避基数（秒）</label><input type="number" id="p-backoff" min="0" step="5" /></div>
+          </div>
+          <div class="row">
+            <div class="field"><label for="p-queue-pause">排队暂停阈值</label><input type="number" id="p-queue-pause" min="1" step="1" /></div>
+            <div class="field"><label for="p-queue-resume">排队恢复阈值</label><input type="number" id="p-queue-resume" min="0" step="1" /></div>
+            <div class="field"><label for="p-keep">进程日志保留（天）</label><input type="number" id="p-keep" min="1" step="1" /></div>
+          </div>
+          <p class="hint">排队阈值看的是 aria2 里「已排队等着的文件数」：到暂停阈值就不再往里递，回落到恢复阈值以下继续（免得在阈值上反复开关）。同时下几个由 aria2 自己定（飞牛上是 5），本项目不插手。</p>
+          <!-- 调试用，不属于日常操作：后台自己按「轮询间隔」跑同一套 tick()，这个按钮只是不等下一轮 -->
+          <p class="hint" id="tick-row">
+            <button type="button" class="btn btn-sm" id="btn-tick" title="立刻跑一轮调度：向 aria2 要进度、把待下载的提交出去（后台本来每「轮询间隔」秒自己跑一轮）">立刻跑一轮</button>
+            调试用：等价于 <code>curl -X POST /api/tick</code>。后台每「轮询间隔」秒会自己跑一轮，这里只是不用等；改完上面的设置想马上看效果时按一下。
+          </p>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <div><h2>访问控制</h2></div>
+          <div class="health" id="h-access">
+            <span class="dot"></span><span class="msg">未测试</span><span class="stamp"></span>
+            <button class="btn btn-sm" id="test-access" type="button">测试</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="row">
+            <div class="field" style="flex:2 1 14rem">
+              <label for="ac-code">访问码</label>
+              <input type="password" id="ac-code" autocomplete="new-password" spellcheck="false" />
+            </div>
+            <div class="field" style="flex:0 0 8rem">
+              <label for="ac-days">可访问天数</label>
+              <input type="number" id="ac-days" min="1" max="365" step="1" />
+            </div>
+            <div class="field" style="flex:0 0 auto">
+              <label aria-hidden="true">&nbsp;</label>
+              <button class="btn btn-sm btn-danger" id="btn-access-off" type="button">关闭访问码</button>
+            </div>
+          </div>
+          <p class="hint" id="ac-hint"></p>
+          <div class="row">
+            <button class="btn btn-sm btn-ghost" id="btn-logout" type="button">退出这台浏览器</button>
+            <span class="hint">只清掉本机的会话，不影响别的设备，也不会改访问码本身。</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <div><h2>MCP</h2><p class="panel-desc">给 agent 用的接口：把分享链接递过来就能建下载任务，地址是 <code class="mono" id="mcp-url"></code></p></div>
+          <div class="health" id="h-mcp">
+            <span class="dot"></span><span class="msg">未测试</span><span class="stamp"></span>
+            <button class="btn btn-sm" id="test-mcp" type="button">测试</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="row">
+            <div class="field" style="flex:2 1 18rem">
+              <label for="mcp-token">token</label>
+              <input type="text" id="mcp-token" autocomplete="off" spellcheck="false" />
+            </div>
+            <div class="field" style="flex:0 0 8rem">
+              <label for="mcp-max-jobs">同时任务上限</label>
+              <input type="number" id="mcp-max-jobs" min="1" max="1000" step="1" />
+            </div>
+            <div class="field" style="flex:0 0 auto">
+              <label aria-hidden="true">&nbsp;</label>
+              <button class="btn btn-sm" id="btn-mcp-gen" type="button">生成</button>
+            </div>
+            <div class="field" style="flex:0 0 auto">
+              <label aria-hidden="true">&nbsp;</label>
+              <button class="btn btn-sm btn-ghost" id="btn-mcp-copy" type="button">复制地址</button>
+            </div>
+            <div class="field" style="flex:0 0 auto">
+              <label aria-hidden="true">&nbsp;</label>
+              <button class="btn btn-sm btn-danger" id="btn-mcp-off" type="button">关闭 MCP</button>
+            </div>
+          </div>
+          <p class="hint" id="mcp-hint"></p>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><div><h2>文件位置</h2><p class="panel-desc">保存后写入 conf/settings.json 覆盖层，不会改动 conf/pool.yaml 里的注释</p></div></div>
+        <div class="panel-body"><dl class="kv" id="paths"></dl></div>
+      </section>
+    </div>
+  </main>
+</div>
+<script src="/static/common.js"></script>
+<script>
+let config = null;
+
+const aria2Row = (profile, isDefault) => `
+  <div class="job" data-profile="${esc(profile.draft ? "" : profile.name)}"${profile.draft ? ' data-draft="1"' : ""}>
+    <div class="job-head">
+      <div class="job-title">
+        <input class="name-edit mono" type="text" data-role="name" value="${esc(profile.name)}" title="套件名，可直接改" aria-label="aria2 套件名" />
+        ${isDefault ? `<span class="pill g">默认</span>` : ""}
+        ${profile.draft ? `<span class="pill y">未保存</span>` : ""}
+      </div>
+      <div class="job-actions">
+        <div class="health" data-role="health"><span class="dot"></span><span class="msg">未测试</span><span class="stamp"></span></div>
+        <button class="btn btn-sm" data-act="test">测试</button>
+        <button class="btn btn-sm btn-primary" data-act="save">保存</button>
+        <button class="btn btn-sm btn-danger" data-act="remove">删除</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div class="row">
+        <div class="field" style="flex:2 1 16rem">
+          <label>RPC 地址</label>
+          <input type="text" data-role="rpc_url" value="${esc(profile.rpc_url)}" placeholder="http://192.168.1.100:6800/jsonrpc" />
+        </div>
+        <div class="field" style="flex:1 1 8rem">
+          <label>secret</label>
+          <input type="text" data-role="secret" autocomplete="off" spellcheck="false" value="${esc(profile.secret || "")}" placeholder="无则留空" />
+        </div>
+        <div class="field" style="flex:1 1 8rem">
+          <label>超时（秒）</label>
+          <input type="number" min="1" step="1" data-role="timeout" value="${profile.timeout}" />
+        </div>
+      </div>
+      <div class="row">
+        <div class="field" style="flex:3 1 20rem">
+          <label>下载目录（aria2 那台机器上的路径）</label>
+          <input type="text" data-role="dest_dir" value="${esc(profile.dest_dir || "")}" placeholder="/downloads" />
+        </div>
+      </div>
+    </div>
+  </div>`;
+
+const collectProfiles = () => Array.from(document.querySelectorAll("[data-profile]")).map((box) => ({
+  name: (box.querySelector('[data-role="name"]').value || "").trim() || box.dataset.profile,
+  original: box.dataset.profile,
+  rpc_url: box.querySelector('[data-role="rpc_url"]').value.trim(),
+  secret: box.querySelector('[data-role="secret"]').value,
+  dest_dir: box.querySelector('[data-role="dest_dir"]').value.trim(),
+  timeout: Number(box.querySelector('[data-role="timeout"]').value || 15),
+}));
+
+const renderAria2 = () => {
+  const box = document.getElementById("aria2-box");
+  const profiles = config.aria2.profiles;
+  box.innerHTML = profiles.length
+    ? profiles.map((p) => aria2Row(p, p.name === config.aria2.default)).join("")
+    : `<p class="empty">还没有 aria2 套件</p>`;
+  const select = document.getElementById("default-aria2");
+  // 一套都没有时留个占位项，否则标题行里是个空白下拉框
+  select.innerHTML = profiles.length
+    ? profiles.map((p) => `<option value="${esc(p.name)}"${p.name === config.aria2.default ? " selected" : ""}>${esc(p.name)}</option>`).join("")
+    : `<option value="" selected disabled>还没有套件</option>`;
+  document.getElementById("aria2-hint").textContent = profiles.length ? "" : "至少配一套才能下载";
+};
+
+/** 访问码：后端只存哈希、不回显，所以这一格每次渲染都清空，留空就是"不改"。 */
+const renderAccess = () => {
+  const access = config.access || { enabled: false, session_days: 7 };
+  const code = document.getElementById("ac-code");
+  code.value = "";
+  code.placeholder = access.enabled ? "已开启，留空表示不改" : "还没开启：填 4 个字符以上";
+  document.getElementById("ac-days").value = access.session_days;
+  document.getElementById("btn-access-off").disabled = !access.enabled;
+  document.getElementById("btn-logout").disabled = !access.enabled;
+  document.getElementById("ac-hint").innerHTML = access.enabled
+    ? "已开启。换访问码或关掉它，会让其它设备上已登录的会话立刻失效；这台浏览器保存后拿到新会话，不用重输。"
+    : "未开启：能访问这个端口的人都能直接打开页面。填一个访问码（4～64 个字符）保存后即生效。";
+};
+
+/** MCP：agent 用的入口。token 是唯一凭据，所以跟访问码一样只回掩码、留空表示不改。 */
+const renderMcp = () => {
+  const mcp = config.mcp || { token: "", has_token: false, max_jobs: 50 };
+  const input = document.getElementById("mcp-token");
+  input.value = mcp.token;
+  input.placeholder = mcp.has_token ? "已配置，留空表示不改" : "还没配置：点「生成」再保存";
+  document.getElementById("mcp-max-jobs").value = mcp.max_jobs;
+  document.getElementById("mcp-url").textContent = `${location.origin}/mcp`;
+  document.getElementById("btn-mcp-off").disabled = !mcp.has_token;
+  document.getElementById("mcp-hint").innerHTML = mcp.has_token
+    ? `已开启。客户端带 <code>Authorization: Bearer &lt;token&gt;</code> 连上面这个地址；工具：submit_download / share_files / job_status / list_downloads / job_failures / job_log / control_job。<br>它跟访问码是两套凭据：访问码管人开网页，token 管 agent 调工具，互相不认。`
+    : `未开启：没配 token 时 <code>/mcp</code> 不挂载（404）。填一个 16 个字符以上的 token 保存后生效；只给本机或内网用就够了，别往外网开。`;
+};
+
+/** 输入框里是刚敲/刚生成、还没保存的 token 时返回它（测试用的始终是已保存的那个）。 */
+const mcpTokenDraft = () => {
+  const value = document.getElementById("mcp-token").value.trim();
+  const saved = (config.mcp && config.mcp.token) || "";
+  return value && value !== saved ? value : "";
+};
+
+const testMcp = async () => {
+  const root = document.getElementById("h-mcp");
+  if (mcpTokenDraft()) {
+    paintHealth(root, { level: "yellow", message: "这个 token 还没保存：先点「保存并生效」再测" });
+    return;
+  }
+  healthTesting(root);
+  try {
+    paintHealth(root, await api("/api/mcp/test", { method: "POST", body: {} }));
+  } catch (err) { paintHealth(root, { level: "red", message: err.message }); }
+};
+
+const fill = () => {
+  document.getElementById("ol-url").value = config.openlist.base_url;
+  document.getElementById("ol-token").value = config.openlist.token;
+  document.getElementById("ol-token").placeholder = config.openlist.has_token ? "" : "未配置 token";
+  document.getElementById("ol-timeout").value = config.openlist.timeout;
+  document.getElementById("p-queue-pause").value = config.pool.queue_pause_threshold;
+  document.getElementById("p-queue-resume").value = config.pool.queue_resume_threshold;
+  document.getElementById("p-poll").value = config.pool.poll_interval;
+  document.getElementById("p-attempts").value = config.pool.max_attempts;
+  document.getElementById("p-backoff").value = config.pool.retry_backoff;
+  document.getElementById("p-keep").value = (config.logs || {}).keep_days ?? 15;
+  renderAccess();
+  renderMcp();
+  renderAria2();
+  document.getElementById("paths").innerHTML = Object.entries(config.paths)
+    .map(([k, v]) => `<dt>${esc(k)}</dt><dd class="mono">${esc(v)}</dd>`).join("");
+};
+
+const reload = async () => {
+  config = await api("/api/config");
+  fill();
+};
+
+const testOpenlist = async () => {
+  const root = document.getElementById("h-openlist");
+  healthTesting(root);
+  try {
+    const res = await api("/api/health/openlist", { method: "POST", body: {
+      base_url: document.getElementById("ol-url").value.trim(),
+      token: document.getElementById("ol-token").value,
+      timeout: Number(document.getElementById("ol-timeout").value || 20),
+    } });
+    paintHealth(root, res);
+  } catch (err) { paintHealth(root, { level: "red", message: err.message }); }
+};
+
+/** 用行里当前（可能还没保存）的值测一套 aria2。 */
+const testProfile = async (box) => {
+  const root = box.querySelector('[data-role="health"]');
+  healthTesting(root);
+  try {
+    const res = await api("/api/health/aria2", { method: "POST", body: {
+      name: box.dataset.profile,
+      rpc_url: box.querySelector('[data-role="rpc_url"]').value.trim(),
+      secret: box.querySelector('[data-role="secret"]').value,
+      timeout: Number(box.querySelector('[data-role="timeout"]').value || 15),
+    } });
+    paintHealth(root, res);
+  } catch (err) { paintHealth(root, { level: "red", message: err.message }); }
+};
+
+/** 测访问码：绿=对、红=不对、黄=还没开或者还没填。 */
+const testAccess = async () => {
+  const root = document.getElementById("h-access");
+  const code = document.getElementById("ac-code").value.trim();
+  if (!code) {
+    paintHealth(root, {
+      level: "yellow",
+      message: (config.access && config.access.enabled)
+        ? "先在「访问码」那格填一个再测"
+        : "还没开启：先填一个访问码，保存后生效",
+    });
+    return;
+  }
+  healthTesting(root);
+  try {
+    paintHealth(root, await api("/api/auth/verify", { method: "POST", body: { code } }));
+  } catch (err) { paintHealth(root, { level: "red", message: err.message }); }
+};
+
+// 名字被改动就先撤掉红框，别让人改完了还红着
+document.getElementById("aria2-box").addEventListener("input", (ev) => {
+  if (ev.target.dataset.role === "name") ev.target.classList.remove("is-dup");
+});
+
+document.getElementById("aria2-box").addEventListener("click", async (ev) => {
+  const button = ev.target.closest("button[data-act]");
+  if (!button) return;
+  const box = button.closest("[data-profile]");
+  const name = box.dataset.profile;
+  if (button.dataset.act === "test") {
+    await testProfile(box);
+    return;
+  }
+  if (button.dataset.act === "save") {
+    if (!box.querySelector('[data-role="rpc_url"]').value.trim()) {
+      toast("这套还没填 RPC 地址", "err");
+      return;
+    }
+    await saveAll(button);
+    return;
+  }
+  if (button.dataset.act === "remove") {
+    if (box.dataset.draft) {  // 刚加还没保存的，直接扔掉这一行
+      box.remove();
+      if (!document.querySelectorAll("[data-profile]").length) {
+        document.getElementById("aria2-box").innerHTML = `<p class="empty">还没有 aria2 套件</p>`;
+      }
+      return;
+    }
+    if (!confirm(`删除 aria2 套件「${name}」？只从配置里去掉，不动服务本身。`)) return;
+    await api("/api/config", { method: "PUT", body: { aria2: {
+      profiles: collectProfiles().filter((p) => p.original !== name),
+      default: config.aria2.default === name ? "" : config.aria2.default,
+    } } });
+    toast("已删除", "ok");
+    await reload();
+  }
+});
+
+/** 找下一个没被占用的默认名：aria2-2、aria2-3 … */
+const nextProfileName = () => {
+  const used = new Set(collectProfiles().map((p) => p.name));
+  for (let i = 2; i <= 99; i += 1) {
+    if (!used.has(`aria2-${i}`)) return `aria2-${i}`;
+  }
+  return `aria2-${Date.now()}`;
+};
+
+document.getElementById("btn-add-aria2").addEventListener("click", () => {
+  const box = document.getElementById("aria2-box");
+  const empty = box.querySelector(".empty");
+  if (empty) empty.remove();
+  const name = nextProfileName();
+  box.insertAdjacentHTML("beforeend", aria2Row({
+    name, rpc_url: "http://127.0.0.1:6800/jsonrpc", secret: "", dest_dir: "", timeout: 15, draft: true,
+  }, !config.aria2.profiles.length));
+  const row = box.lastElementChild;
+  const input = row.querySelector('[data-role="name"]');
+  input.focus();
+  input.select();
+  // 注意：草稿不进"默认套件"下拉 —— 没保存的套件不该出现在那里，
+  // 保存后 reload 会把它补进下拉（第一套时自然成为默认）。
+  document.getElementById("aria2-hint").textContent = "填好地址和落盘目录，点上面的「保存」才会生效";
+});
+
+/** 同名不允许：一套 aria2 只能有一个名字（后端也会拦，但早一步说清楚、还把两行标红）。 */
+const duplicateName = () => {
+  const seen = new Set();
+  for (const p of collectProfiles()) {
+    if (!p.name) continue;
+    if (seen.has(p.name)) return p.name;
+    seen.add(p.name);
+  }
+  return "";
+};
+
+const markDup = (dup) => {
+  document.querySelectorAll('#aria2-box [data-role="name"]').forEach((input) => {
+    const same = Boolean(dup) && input.value.trim() === dup;
+    input.classList.toggle("is-dup", same);
+    input.title = same
+      ? `名字「${dup}」重复了：一套 aria2 只能有一个名字，改一个再保存`
+      : "套件名，可直接改";
+  });
+};
+
+/** 保存时把"还没填地址"的草稿行丢掉，免得后端报 rpc_url 不合法。 */
+const profilesToSave = () => {
+  const all = collectProfiles();
+  const kept = all.filter((p) => p.rpc_url);
+  const dropped = all.length - kept.length;
+  if (dropped) toast(`有 ${dropped} 套没填 RPC 地址，已跳过`, "warn");
+  return kept;
+};
+
+/** 保存整页配置：页面底部的「保存」和每一套 aria2 行内的「保存」都走这里。 */
+const saveAll = async (button) => {
+  const dup = duplicateName();
+  if (dup) {
+    markDup(dup);
+    toast(`aria2 套件名「${dup}」重复了：一套只能有一个名字，改一个再保存`, "err");
+    const bad = document.querySelector(`#aria2-box [data-role="name"].is-dup`);
+    if (bad) { bad.focus(); bad.select(); }
+    return;
+  }
+  markDup("");
+  if (button) button.disabled = true;
+  try {
+    await api("/api/config", { method: "PUT", body: {
+      openlist: {
+        base_url: document.getElementById("ol-url").value.trim(),
+        token: document.getElementById("ol-token").value,
+        timeout: Number(document.getElementById("ol-timeout").value || 20),
+      },
+      pool: {
+        queue_pause_threshold: Number(document.getElementById("p-queue-pause").value || 200),
+        queue_resume_threshold: Number(document.getElementById("p-queue-resume").value || 100),
+        poll_interval: Number(document.getElementById("p-poll").value || 5),
+        max_attempts: Number(document.getElementById("p-attempts").value || 1),
+        retry_backoff: Number(document.getElementById("p-backoff").value || 0),
+      },
+      logs: { keep_days: Number(document.getElementById("p-keep").value || 15) },
+      aria2: {
+        // 下拉里只有已保存的套件；它是空的就干脆不写 default，让后端取第一套
+        ...(document.getElementById("default-aria2").value ? { default: document.getElementById("default-aria2").value } : {}),
+        profiles: profilesToSave(),
+      },
+      access: {
+        // 空字符串 = 不改（后端存的是哈希，页面拿不到原值，所以"没动"只能用空表示）
+        code: document.getElementById("ac-code").value.trim(),
+        session_days: Number(document.getElementById("ac-days").value || 7),
+      },
+      mcp: {
+        // 回传掩码 / 留空都表示"不改"，要关掉请用「关闭 MCP」
+        token: document.getElementById("mcp-token").value.trim(),
+        max_jobs: Number(document.getElementById("mcp-max-jobs").value || 50),
+      },
+    } });
+    const enabling = document.getElementById("ac-code").value.trim() !== "";
+    toast(enabling ? "已保存并生效，访问码已开启" : "已保存并生效", "ok");
+    await reload();
+    testOpenlist();
+    if (config.mcp && config.mcp.has_token) testMcp();
+  } catch (err) {
+    toast(`保存失败：${err.message}`, "err");
+  } finally {
+    if (button) button.disabled = false;
+  }
+};
+
+document.getElementById("btn-save").addEventListener("click", (ev) => saveAll(ev.currentTarget));
+
+// 调试阀：立刻跑一轮调度（和后台自动那一轮走同一个 tick()）
+document.getElementById("btn-tick").addEventListener("click", async (ev) => {
+  const button = ev.currentTarget;
+  button.disabled = true;
+  try {
+    await api("/api/tick", { method: "POST", body: {} });
+    toast("已推进一轮", "ok");
+  } catch (err) {
+    toast(err.message, "err");
+  } finally {
+    button.disabled = false;
+  }
+});
+
+document.getElementById("btn-reset").addEventListener("click", async () => {
+  if (!confirm("还原成 conf/pool.yaml 里的配置？网页里保存的改动会全部丢掉。")) return;
+  try { await api("/api/settings/reset", { method: "POST", body: {} }); toast("已还原", "ok"); await reload(); }
+  catch (err) { toast(`还原失败：${err.message}`, "err"); }
+});
+
+document.getElementById("test-openlist").addEventListener("click", testOpenlist);
+document.getElementById("test-mcp").addEventListener("click", testMcp);
+
+document.getElementById("btn-mcp-gen").addEventListener("click", async () => {
+  try {
+    const res = await api("/api/mcp/token", { method: "POST", body: {} });
+    document.getElementById("mcp-token").value = res.token;
+    toast("生成了新 token：点「保存并生效」后 /mcp 才算开着", "ok");
+  } catch (err) { toast(`生成失败：${err.message}`, "err"); }
+});
+
+document.getElementById("btn-mcp-copy").addEventListener("click", async () => {
+  const url = `${location.origin}/mcp`;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast(`已复制 ${url}`, "ok");
+  } catch (err) {
+    toast(`复制不了（浏览器不给剪贴板权限），手动抄一下：${url}`, "warn");
+  }
+});
+
+document.getElementById("btn-mcp-off").addEventListener("click", async (ev) => {
+  if (!(config.mcp && config.mcp.has_token)) return;
+  if (!confirm("关掉 MCP？已经接上的客户端会立刻连不上，下载任务本身不受影响。")) return;
+  const button = ev.currentTarget;
+  button.disabled = true;
+  try {
+    await api("/api/config", { method: "PUT", body: { mcp: { clear: true } } });
+    toast("MCP 已关闭", "ok");
+    await reload();
+    paintHealth(document.getElementById("h-mcp"), { level: "yellow", message: "已关闭：/mcp 不再挂载" });
+  } catch (err) {
+    toast(`关闭失败：${err.message}`, "err");
+    button.disabled = false;
+  }
+});
+document.getElementById("test-access").addEventListener("click", testAccess);
+// 关访问码单独给个按钮：让用户把「访问码」那格清空再保存来关，太绕，也容易误清成"不改"
+document.getElementById("btn-logout").addEventListener("click", async (ev) => {
+  const button = ev.currentTarget;
+  button.disabled = true;
+  try {
+    await api("/api/auth/logout", { method: "POST", body: {} });
+    location.replace("/");  // 回首页时中间件会把人送到登录页
+  } catch (err) {
+    toast(`退出失败：${err.message}`, "err");
+    button.disabled = false;
+  }
+});
+
+document.getElementById("btn-access-off").addEventListener("click", async (ev) => {
+  if (!(config.access && config.access.enabled)) return;
+  if (!confirm("关掉访问码？之后任何能访问这个端口的人都能直接打开页面。")) return;
+  const button = ev.currentTarget;
+  button.disabled = true;
+  try {
+    await api("/api/config", { method: "PUT", body: { access: { clear: true } } });
+    toast("访问码已关闭", "ok");
+    await reload();
+  } catch (err) {
+    toast(`关闭失败：${err.message}`, "err");
+    button.disabled = false;
+  }
+});
+// 换默认套件要先把值记进 config，否则 renderAria2 会照旧值重建下拉、把刚选的吞掉
+document.getElementById("default-aria2").addEventListener("change", (ev) => {
+  config.aria2.default = ev.target.value;
+  renderAria2();
+});
+
+/* 换页不测：进设置页不该顺手敲一次 OpenList（顶栏点一下就是换页，不是测连通性）。
+   这里只把顶栏缓存里最近一次的结果画到 OpenList 那盏灯上，要新结果就点「测试」。 */
+const paintCachedOpenlist = () => {
+  const cached = cachedHealth();
+  if (cached) paintHealth(document.getElementById("h-openlist"), cached);
+};
+
+reload().then(paintCachedOpenlist).catch((err) => toast(`读配置失败：${err.message}`, "err"));
+</script>
+</body>
+</html>

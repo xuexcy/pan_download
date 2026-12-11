@@ -1,0 +1,2004 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="dark light" />
+<!-- 手机浏览器地址栏/状态栏跟着配色走：暗色用页面底色，浅色用亮色底 -->
+<meta name="theme-color" content="#14171c" media="(prefers-color-scheme: dark)" />
+<meta name="theme-color" content="#f1f4f9" media="(prefers-color-scheme: light)" />
+<script src="/static/theme.js"></script>
+<script src="/static/labels.js"></script>
+<title>下载任务</title>
+<link rel="stylesheet" href="/static/app.css" />
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
+<link rel="icon" type="image/png" sizes="32x32" href="/static/icon-32.png" />
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
+</head>
+<body class="page-shell page-tasks">
+<div class="app">
+  <header class="topbar ol-topbar">
+    <a class="ol-brand" href="/" title="回到下载任务" aria-label="回到下载任务">
+      <span class="ol-logo" aria-hidden="true"><svg viewBox="0 0 64 64" width="20" height="20" fill="currentColor"><rect x="12" y="20" width="40" height="7" rx="4"/><circle cx="32" cy="17" r="9.5"/><circle cx="19" cy="20" r="6.5"/><circle cx="45" cy="20" r="6.5"/><rect x="25.5" y="35" width="13" height="9"/><path d="M19 44H45L32 58z"/></svg></span>
+    </a>
+    <nav class="ol-links">
+      <a href="/" class="on">下载任务</a>
+      <a href="/drives" data-label-title="navDrivesTitle" title="OpenList 挂载 + 各家账号">网盘</a>
+      <a href="/settings">设置</a>
+      <a href="/logs">记录</a>
+    </nav>
+  <div id="tb-health" class="tb-health"></div>
+  </header>
+
+  <main class="main">
+    <div class="wrap tasks-wrap">
+      <section class="panel task-rail">
+        <div class="taskbar-head">
+          <span>任务</span>
+          <span class="hint" id="job-count"></span>
+          <button class="btn btn-primary icon-btn" id="btn-add" type="button" title="添加下载任务" aria-label="添加下载任务">+</button>
+        </div>
+
+        <div class="rail-filter">
+          <select id="f-status" aria-label="按状态筛选">
+            <option value="">全部</option>
+            <option value="busy">在跑</option>
+            <option value="failed">有失败</option>
+            <option value="done">已结束</option>
+          </select>
+        </div>
+
+        <form class="add-form hidden" id="add-form">
+          <div class="field">
+            <label for="f-name">任务名（必填）</label>
+            <input type="text" id="f-name" required />
+          </div>
+          <div class="field">
+            <label for="f-link">分享链接，或已挂载路径</label>
+            <input type="text" id="f-link" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="f-pwd">提取码</label>
+            <input type="text" id="f-pwd" autocomplete="off" placeholder="链接带了就不用填" />
+          </div>
+          <div class="add-actions">
+            <button class="btn btn-primary" id="btn-create" type="submit">保存</button>
+            <button class="btn" id="btn-cancel-add" type="button">取消</button>
+          </div>
+        </form>
+
+        <!-- 删除整条任务：必须在这里点一次「删除任务」才真的删，不用浏览器原生 confirm
+             （原生弹框可以被"禁止此页面再弹窗"永久关掉，那样一点就没了） -->
+        <dialog id="purge-dialog" class="confirm-dialog">
+          <form method="dialog" class="dlg-body">
+            <div class="dlg-head">
+              <div>
+                <h2>删除任务</h2>
+                <p class="hint" id="purge-name"></p>
+              </div>
+            </div>
+            <ul class="confirm-list">
+              <li>把 aria2 里的任务按暂停——<b>任务、进度条都留在 aria2 里</b>，事后打开 AriaNg 还看得见这条下到哪儿了</li>
+              <li id="purge-cloud">清掉这次任务留在云端的东西</li>
+              <li>把这条任务的记录从列表里删掉——<b>删了不能恢复</b></li>
+            </ul>
+            <p class="job-warn" id="purge-warn" hidden></p>
+            <div class="dlg-actions">
+              <button type="button" class="btn" id="purge-cancel">取消</button>
+              <button type="button" class="btn btn-danger" id="purge-ok">删除任务</button>
+            </div>
+          </form>
+        </dialog>
+        <dialog id="force-dialog" class="confirm-dialog">
+          <form method="dialog" class="dlg-body">
+            <div class="dlg-head">
+              <div>
+                <h2>云端没清干净</h2>
+                <p class="hint" id="force-name"></p>
+              </div>
+            </div>
+            <p class="job-warn" id="force-reason"></p>
+            <ul class="confirm-list">
+              <li>任务记录会从列表里删掉——<b>删了不能恢复</b></li>
+              <li>云端没清掉的那些副本还留在你的网盘里，要你自己去删</li>
+              <li>盘上已经下好的文件不动</li>
+            </ul>
+            <div class="dlg-actions">
+              <button type="button" class="btn" id="force-cancel">取消（下次再试）</button>
+              <button type="button" class="btn btn-danger" id="force-ok">强制删除</button>
+            </div>
+          </form>
+        </dialog>
+        <dialog id="log-dialog" class="confirm-dialog log-dialog">
+          <div class="dlg-body">
+            <div class="dlg-head">
+              <div>
+                <h2>任务日志</h2>
+                <p class="hint mono" id="log-path"></p>
+              </div>
+            </div>
+            <pre id="log-text" class="log-text"></pre>
+            <div class="dlg-actions">
+              <button type="button" class="btn btn-sm" id="log-reload">刷新</button>
+              <button type="button" class="btn btn-sm" id="log-close">关闭</button>
+            </div>
+          </div>
+        </dialog>
+
+        <div class="tasks" id="tasks"><p class="empty">还没有任务，点任务栏右上角的 + 添加</p></div>
+      </section>
+
+      <section class="panel detail-panel" id="detail-panel">
+        <div class="panel-body"><p class="empty">左边点一个任务，这里显示它的文件和进度</p></div>
+      </section>
+    </div>
+  </main>
+</div>
+<script src="/static/common.js"></script>
+<script>
+let drives = [];
+let jobs = [];
+let selected = "";
+
+// 脚本自身出错时页面会安静地什么都不画（列表还停在"还没有任务"），所以先兜一层：
+// 最常见的原因是浏览器缓存了旧的 common.js / app.js，强刷一次就好。
+window.addEventListener("error", (ev) => {
+  toast(`页面脚本出错：${ev.message}｜按 ${navigator.platform.includes("Mac") ? "⌘⇧R" : "Ctrl+F5"} 强制刷新多半是缓存了旧文件`, "err");
+});
+
+/* ---------- 新建任务 ---------- */
+
+const setAddOpen = (open) => {
+  const form = document.getElementById("add-form");
+  form.classList.toggle("hidden", !open);
+  document.getElementById("btn-add").classList.toggle("is-open", open);
+  // 先填任务名（必填，也是这条任务的落盘目录名）；链接多半是粘贴，放第二个
+  if (open) {
+    const name = document.getElementById("f-name");
+    name.focus();
+    name.select();
+  } else if (form.dataset.filled === "copy") {
+    // 复制填进来的东西没保存就关掉：别把它留在表单里，下次点「+」时被当成自己刚填的
+    for (const id of ["f-name", "f-link", "f-pwd"]) document.getElementById(id).value = "";
+  }
+  if (!open) delete form.dataset.filled;
+};
+
+document.getElementById("btn-add").addEventListener("click", () => {
+  setAddOpen(document.getElementById("add-form").classList.contains("hidden"));
+});
+document.getElementById("btn-cancel-add").addEventListener("click", () => setAddOpen(false));
+
+/** 「复制任务」：把来源和提取码填进左上角那个新建表单，名字由后端给一个不重名的「-副本」。
+ *  填完不直接建任务——还得点「保存」，走的还是普通新建流程（先建出来，再选下载方式、勾文件）。 */
+const fillAddForm = (data) => {
+  document.getElementById("add-form").dataset.filled = "copy";
+  document.getElementById("f-name").value = data.copy_name || `${data.name || ""}-副本`;
+  document.getElementById("f-link").value = data.kind === "share" ? (data.url || "") : (data.path || "");
+  document.getElementById("f-pwd").value = data.pwd || "";
+  setAddOpen(true);   // 打开时会把任务名选中：直接打字就替换掉「-副本」
+  document.getElementById("add-form").scrollIntoView({ block: "nearest" });
+};
+
+const loadDrives = async () => {
+  try {
+    drives = await api("/api/drives");
+  } catch (err) {
+    drives = [];
+  }
+};
+
+/* 删除整条任务前先在页内弹一次框，点「删除任务」才真删。
+ * 不用浏览器原生 confirm：用户一旦勾过"禁止此页面再创建对话框"，confirm 直接返回 false/true，
+ * 那样「删除任务」就变成一点就没，或者永远删不掉。这个框还有个「连已下完的文件一起删」的勾选框
+ * （只有真下完的文件才问），勾上是走 OpenList 删网盘上那份，不勾就只删记录。 */
+// 任务日志：一个页内弹框 + 刷新按钮。日志是磁盘上的文件，不是实时流，看的时候点一下刷新就行
+let logJobId = "";
+const loadJobLog = async () => {
+  if (!logJobId) return;
+  const data = await api(`/api/jobs/${logJobId}/log`);
+  document.getElementById("log-path").textContent = data.path || "";
+  const pre = document.getElementById("log-text");
+  pre.textContent = data.text || "（这个任务还没有日志：任务建立之后才会有）";
+  pre.scrollTop = pre.scrollHeight;   // 打开就看最后发生了什么
+};
+const openJobLog = async (jobId) => {
+  logJobId = jobId;
+  const box = document.getElementById("log-dialog");
+  try { await loadJobLog(); } catch (err) { toast(`读日志失败：${err.message}`, "err"); }
+  if (!box.open) box.showModal();
+};
+document.getElementById("log-close").addEventListener("click", () => {
+  document.getElementById("log-dialog").close();
+});
+document.getElementById("log-reload").addEventListener("click", () => {
+  loadJobLog().catch((err) => toast(`读日志失败：${err.message}`, "err"));
+});
+
+const askForce = (reason, name) => new Promise((resolve) => {
+  const box = document.getElementById("force-dialog");
+  let settled = false;
+  document.getElementById("force-name").textContent = name || "";
+  document.getElementById("force-reason").textContent = reason || "";
+  const okBtn = document.getElementById("force-ok");
+  const cancelBtn = document.getElementById("force-cancel");
+  const finish = (ok) => {
+    if (settled) return;
+    settled = true;
+    okBtn.removeEventListener("click", onOk);
+    cancelBtn.removeEventListener("click", onCancel);
+    box.removeEventListener("close", onClose);
+    if (box.open) box.close();
+    resolve(ok);
+  };
+  const onOk = () => finish(true);
+  const onCancel = () => finish(false);
+  const onClose = () => finish(false);          // Esc 也算取消
+  okBtn.addEventListener("click", onOk);
+  cancelBtn.addEventListener("click", onCancel);
+  box.addEventListener("close", onClose);
+  box.showModal();
+});
+
+const askPurge = (job) => new Promise((resolve) => {
+  const box = document.getElementById("purge-dialog");
+  const done = (job?.entries || []).filter((e) => ["verified", "cleaned"].includes(e.status)).length;
+  let settled = false;
+  document.getElementById("purge-name").textContent = job
+    ? `${job.name}（${(job.entries || []).length} 个文件，${done} 个已下完）`
+    : "";
+  // 云端那一步按任务类型写清楚：不做的事不要写成"会做"，做了的也别藏着
+  document.getElementById("purge-cloud").textContent = !job
+    ? ""
+    : job.share_id
+      ? "删掉这次转存到你网盘里的副本（整个转存目录一起清）"
+      : job.delete_after === "cloud"
+        ? `删掉云端对应的原件（这任务勾了「下完删网盘原件」，只删已下完的 ${done} 个）`
+        : "云端不动（没有转存副本，也没勾「下完删网盘原件」）";
+  // 云端还有没清掉的副本时不要把按钮置灰：每次点删除都真跑一遍清理（可能上次失败、
+  // 这次就成了，或者用户已经自己去网盘删了）。真清不掉时后端回 409，再让用户选「强制删除」。
+  const left = (job?.entries || []).filter((e) => e.cloud_state === "failed").length;
+  const warn = document.getElementById("purge-warn");
+  warn.hidden = !left;
+  warn.textContent = left
+    ? `上次还有 ${left} 个云端副本没清掉：这次会再试一次；还是清不掉会让你选「强制删除」。`
+    : "";
+  const finish = (ok) => {
+    if (settled) return;
+    settled = true;
+    document.getElementById("purge-ok").removeEventListener("click", onOk);
+    document.getElementById("purge-cancel").removeEventListener("click", onCancel);
+    box.removeEventListener("close", onClose);
+    if (box.open) box.close();
+    resolve({ ok });
+  };
+  const onOk = () => finish(true);
+  const onCancel = () => finish(false);
+  const onClose = () => finish(false);   // Esc / 点遮罩之外的默认行为都算取消
+  document.getElementById("purge-ok").addEventListener("click", onOk);
+  document.getElementById("purge-cancel").addEventListener("click", onCancel);
+  box.addEventListener("close", onClose);
+  box.showModal();
+});
+document.getElementById("f-status").addEventListener("change", (ev) => {
+  statusFilter = ev.target.value;
+  renderTasks();
+});
+
+document.getElementById("add-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const button = document.getElementById("btn-create");
+  const raw = document.getElementById("f-link").value.trim();
+  if (!raw) { toast("先粘分享链接或填一个已挂载路径", "err"); return; }
+  const nameInput = document.getElementById("f-name");
+  if (!nameInput.value.trim()) {
+    toast("任务名必填：起个名字，云端转存目录就用它", "err");
+    nameInput.focus();
+    return;
+  }
+  // pick: true —— 先只登记条目，等右边勾完文件再下（网盘页多勾不走这条路）
+  const body = {
+    pick: true,
+    draft: true,
+    recursive: true,
+    name: document.getElementById("f-name").value.trim(),
+  };
+  if (raw.startsWith("/")) body.path = raw;
+  else {
+    body.url = raw;
+    body.pwd = document.getElementById("f-pwd").value.trim();
+  }
+  button.disabled = true;
+  try {
+    const result = await api("/api/jobs", { method: "POST", body });
+    const asked = document.getElementById("f-name").value.trim();
+    const renamed = result.name && result.name !== asked ? `（任务名重了，改叫「${result.name}」）` : "";
+    toast(
+      result.loading
+        ? "任务已建立：正在读分享目录结构，读完在右边勾文件"
+        : `已登记 ${result.files} 个文件，${fmtBytes(result.bytes)}：在右边勾要下的`,
+      result.truncated ? "warn" : "ok",
+    );
+    if (result.truncated) {
+      const limit = result.limit || 5000;
+      notify({
+        title: "目录太大，只排了前一部分",
+        lines: [
+          `这个任务实际登记了 <b>${result.files}</b> 个文件。`,
+          `${window.LABELS.singleTaskMax} <b>${limit}</b> 个文件，剩下的没有进任务。`,
+        ],
+        hint: "右边勾选时也只能勾到登记进来的这些；剩下的等这批下完再造一个任务。",
+      });
+    }
+    if (renamed) toast(`任务名重了，已改叫「${result.name}」`, "warn");
+    document.getElementById("f-name").value = "";
+    document.getElementById("f-link").value = "";
+    document.getElementById("f-pwd").value = "";
+    setAddOpen(false);
+    selected = result.id || result.job_id || "";
+    // 地址栏里的 hash 是「上次点的任务」：不跟着改，refresh 会把选中又拉回老任务，
+    // 新建/复制完就看不到刚建的那条（保存后本该落到它的主页）。
+    if (selected) location.hash = `job=${selected}`;
+    await refresh();
+  } catch (err) {
+    toast(`创建失败：${err.message}`, "err");
+  } finally {
+    button.disabled = false;
+  }
+});
+
+/* ---------- 左侧任务栏 ---------- */
+
+/** 进度条的颜色：整条任务下完了绿、有失败的红、暂停的黄，其余（在跑/待跑/已取消）是默认的蓝。
+ *  卡片和详情头共用这一个判定——以前两处各写一份，左侧和右侧的颜色迟早对不上。 */
+const barTone = (job, s) => {
+  if (s.failed) return "err";
+  if (jobState(job) === "completed") return "ok";
+  // 整条任务卡在"等云盘"上也压黄：它跟暂停一样是"一步都动不了"，蓝色会让人以为在跑
+  if (jobState(job) === "waiting") return "warn";
+  return job.paused && !JOB_STOPPED.includes(job.status) ? "warn" : "";
+};
+
+const jobStats = (job) => {
+  // 挑文件时没勾的行、被点 ✕ 删掉的行、以及 aria2 里没了的行，都已经不属于这个任务了：
+  // 分子分母都不算它，否则进度条会往回跳、文件数也对不上。
+  const active = job.entries.filter(
+    (e) => !["removed", "deleted", "skipped"].includes(e.status),
+  );
+  const size = active.reduce((sum, e) => sum + (e.total || e.size || 0), 0);
+  const done = active.reduce((sum, e) => sum + (e.done || 0), 0);
+  const failed = active.filter((e) => e.status === "failed").length;
+  const finished = active.filter((e) => ["verified", "cleaned"].includes(e.status)).length;
+  return { size, done, failed, finished, count: active.length, width: pctOf(done, size) };
+};
+
+let statusFilter = "";
+
+const BUSY_JOB_STATES = ["running", "queued", "linking", "pending", "paused", "pick"];
+
+const matchesFilter = (job, s) => {
+  if (statusFilter === "busy") return BUSY_JOB_STATES.includes(jobState(job));
+  if (statusFilter === "failed") return job.status === "failed" || s.failed > 0;
+  if (statusFilter === "done") return JOB_STOPPED.includes(job.status);
+  return true;
+};
+
+// 标签页标题带上下载总速度：切去干别的也能瞥一眼那个 8GB 还在不在跑（AriaNg 也是这么做的）
+const BASE_TITLE = "下载任务";
+const paintTitle = () => {
+  const total = jobs.reduce(
+    (sum, job) => sum + job.entries.reduce((s, e) => s + (Number(e.speed) || 0), 0),
+    0,
+  );
+  document.title = total > 0 ? `${fmtSpeed(total)} · ${BASE_TITLE}` : BASE_TITLE;
+};
+
+const renderTasks = () => {
+  const box = document.getElementById("tasks");
+  const running = jobs.filter((j) => BUSY_JOB_STATES.includes(jobState(j))).length;
+  const visible = jobs.filter((job) => matchesFilter(job, jobStats(job)));
+  const filtered = visible.length !== jobs.length;
+  document.getElementById("job-count").textContent = jobs.length
+    ? `${running}/${jobs.length} 在跑${filtered ? ` · 显示 ${visible.length}` : ""}`
+    : "";
+  if (!jobs.length) { box.innerHTML = `<p class="empty">还没有任务，点任务栏右上角的 + 添加</p>`; return; }
+  if (!visible.length) { box.innerHTML = `<p class="empty">没有匹配的任务</p>`; return; }
+  box.innerHTML = visible.map((job) => {
+    const s = jobStats(job);
+    const tone = barTone(job, s);
+    const suiteTitle = job.aria2
+      ? `交给这套 aria2 下：${job.aria2}`
+      : "这条任务没有对应的 aria2 套件：设置页里一套都没配，或者条目的套件已被删掉";
+    return `
+      <button class="task${job.id === selected ? " is-active" : ""}" data-job="${esc(job.id)}" type="button"
+        title="${esc(`${job.name} · ${jobSource(job)}`)}">
+        <span class="task-line">
+          <span class="task-name">${esc(job.name)}</span>
+          <span class="task-head">
+            <span class="task-suite${job.aria2 ? "" : " warn"}" title="${esc(suiteTitle)}"
+            >aria2${job.aria2 ? ` <b>${esc(job.aria2)}</b>` : " 未指定"}</span>
+            ${jobStatusPill(jobState(job))}
+          </span>
+        </span>
+        <span class="task-line task-meta">
+          ${job.await_pick
+            ? `<span>待选 · ${s.count} 个文件 · ${fmtBytes(s.size)}</span>`
+            : progressParts(job, s).map((t) => `<span>${t}</span>`).join("")}
+        </span>
+        <span class="bar ${tone}"><i style="width:${s.width}%"></i></span>
+      </button>`;
+  }).join("");
+};
+
+const findJob = (id) => jobs.find((j) => j.id === id) || null;
+
+const SHARE_LABEL = window.LABELS.shareLabel;
+const shareLink = (job) => job.share_url || "";
+
+const jobSource = (job) => {
+  const shareId = job.share_id || "";
+  if (shareId) {
+    const label = SHARE_LABEL[job.provider] || job.provider || "网盘";
+    return `来自${label}分享 ${shareLink(job) || shareId}`;
+  }
+  const mount = (job.mount || job.drive || "").replace(/\/+$/, "");
+  const segs = (job.subpath || "").split("/").filter(Boolean);
+  return segs.length ? `${mount}/${segs.join("/")}` : mount;
+};
+
+/** 路径太长就中间省略：留下开头和结尾，比截断结尾有用（结尾才是文件名）。
+ *  完整路径仍在 title 与起点行里，不会被省掉。 */
+const elidePath = (text, max = 44) => {
+  const parts = String(text || "").split("/").filter(Boolean);
+  const full = parts.join("/");
+  if (full.length <= max) return parts.join(" › ");
+  const tail = parts.slice(-2).join("/");
+  const head = parts[0];
+  return `${head} › … › ${tail}`;
+};
+
+/** 任务进度就三段：完成数/总数 个文件 · 已下/总量 · 百分比。左侧卡和详情头共用，别各写一套。 */
+const progressParts = (job, s) => [
+  `${s.finished}/${s.count} 个文件`,
+  `${fmtBytes(s.done)} / ${fmtBytes(s.size)}`,
+  fmtPct(s.done, s.size),
+];
+
+/** 云端那份只有「删掉了」「没删掉」值得说；没删过就什么都不显示。 */
+// 只在「该删没删掉」时才挂标签：删干净是默认结局，不用每行都提醒一次
+const CLOUD_TEXT = {
+  failed: ["没删掉", "r"],
+};
+const cloudCell = (entry) => {
+  const hit = CLOUD_TEXT[entry.cloud_state];
+  if (!hit) return "";
+  const [text, tone] = hit;
+  return `<span class="pill ${tone}" title="删除失败，可以在任务按钮里点「补删云端」重试">${text}</span>`;
+};
+
+/** 单个文件的完成百分比；完成态一律 100%，没大小的（目录占位）给「—」，「在下载中」绝不写 100%。 */
+/** 分母：aria2 报的 totalLength 才是实打实的字节数。分享清单里的 size 偶尔会报小
+ *  （139 会把 2.9 GB 的 mp4 写成 1.4 MB），没拿到 total 之前才退回清单里的 size。 */
+const entryTotal = (entry) => Number(entry.total) || Number(entry.size) || 0;
+
+const entryPct = (entry) => {
+  if (["verified", "cleaned"].includes(entry.status)) return "100%";
+  return fmtPct(entry.done, entryTotal(entry));  // 没到 100% 就绝不写 100%，见 fmtPct
+};
+
+/** 进度条的宽度（0–100）：完成态一律满格，别让最后几字节差一丢丢看着像没下完。 */
+const barWidth = (entry) => (["verified", "cleaned"].includes(entry.status)
+  ? 100 : pctOf(entry.done, entryTotal(entry)));
+
+/** 剩余时间照 AriaNg 的写法：不到一小时 mm:ss，过了一小时 h:mm:ss，跨天再加天数。 */
+const fmtEta = (seconds) => {
+  const total = Math.round(Number(seconds) || 0);
+  if (total <= 0) return "—";
+  const two = (n) => String(n).padStart(2, "0");
+  const days = Math.floor(total / 86400);
+  const hours = Math.floor((total % 86400) / 3600);
+  const mins = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  if (days) return `${days} 天 ${hours}:${two(mins)}:${two(secs)}`;
+  return hours ? `${hours}:${two(mins)}:${two(secs)}` : `${mins}:${two(secs)}`;
+};
+
+/** 还剩多久：只有正在下的说得准——没有速度、已经下完、停着的一律「—」，别编数字。 */
+const entryEta = (entry) => {
+  if (entry.status !== "downloading") return "—";
+  const left = (Number(entry.size) || 0) - (Number(entry.done) || 0);
+  const speed = Number(entry.speed) || 0;
+  if (left <= 0 || speed <= 0) return "—";
+  return fmtEta(left / speed);
+};
+
+/** 一秒钟就会变的那几个数：已下/大小 · 剩余 · 连接数。 */
+const entryNums = (entry) => {
+  // 正在下的那几位要看得见：差几十兆时一位小数会印成「7.5 GB / 7.5 GB」
+  const digits = entry.status === "downloading" ? 2 : null;
+  const bits = [`${fmtBytes(entry.done, digits)} / ${fmtBytes(entryTotal(entry), digits)}`];
+  if (entry.status === "downloading") bits.push(`剩余 ${entryEta(entry)}`);
+  // 连接数是这几轮排查的主角：夸克按连接限速，条数直接决定总速度
+  if (entry.conn) bits.push(`${entry.conn} 连接`);
+  return bits.map((t) => `<span>${t}</span>`).join('<span class="frow-sep">·</span>');
+};
+
+/** 小标签那一串只留人需要看的：云端删没删、试过几次、出错原因。套件/主机/取链都撤了，
+ *  那几样是排障用的，接口里还有，界面上不占地方。 */
+const entryChips = (entry) => {
+  const chips = [cloudCell(entry)];
+  // 第一次就成功时「第 1 次」纯属噪音，只有真的重试过才写
+  if (entry.attempts > 1) chips.push(`<span class="fchip" title="这条已经试过 ${entry.attempts} 次">第 ${entry.attempts} 次</span>`);
+  if (entry.error) chips.push(`<span class="fchip err" title="${esc(entry.error)}">${esc(entry.error)}</span>`);
+  return chips.join("");
+};
+
+/* ---------- 每个文件上的按钮 ---------- */
+
+// 暂停/继续/重试/✕ 都只作用于这一行；任务级的按钮在详情头，两拨别混。
+// 能点的才可点：状态对不上的直接置灰，别让人点了收到 400。
+const entryBtn = (entry, act, label, title, disabled = false, cls = "") =>
+  `<button class="btn btn-mini${cls ? ` ${cls}` : ""}" data-entry="${esc(entry.id)}" data-eact="${act}"`
+  + ` title="${esc(title)}"${disabled ? " disabled" : ""}>${label}</button>`;
+
+// ✕ 的文案把三种状态各自发生什么说清楚，并且明说不动任何文件
+const DELETE_TITLE = "删掉这一行：待下载的挪出下载列表；正在下的在 aria2 里按暂停（任务留着当痕迹，不删不抹）；"
+  + "已完成的从表里不显示。盘上和云端的文件都不动。";
+
+const entryActions = (entry) => {
+  const status = entry.status;
+  const busy = status === "queued" || status === "downloading";
+  const paused = status === "paused";
+  const canRetry = ["failed", "cancelled", "removed"].includes(status);
+  return [
+    paused
+      ? entryBtn(entry, "resume", "继续", "放回 aria2 队列接着下（只动这个文件）")
+      : entryBtn(entry, "pause", "暂停", "暂停这个文件（不影响任务里别的文件）", !busy),
+    canRetry ? entryBtn(entry, "retry", "重试", "重新排进调度：清掉错误计数和 gid，下一轮现取链接重提") : "",
+    // ✕ 永远可点：待下载、正在下、已下完都能删这一行，只是各自做的事不同
+    entryBtn(entry, "delete", "✕", DELETE_TITLE, false, "btn-x"),
+  ].join("");
+};
+
+/* ---------- 任务对应的 aria2 连通性 ---------- */
+
+// 同一页里的任务可能交给不同套件的不同机器，所以连通性跟着任务走，不进顶栏。
+// 缓存按套件名存，30 秒内不重复打 RPC（3 秒一次的轮询会让详情重绘很多遍）。
+const aria2Health = new Map();
+const ARIA2_TTL = 30_000;
+const ARIA2_LEVEL_TEXT = window.LABELS.level;
+
+const aria2Badge = (name) => {
+  if (!name) {
+    return '<span class="health-mini r job-aria2" data-aria2="" title="这个任务没有对应的 aria2 套件：设置页里一套都没配，或者条目的套件已被删掉">'
+      + '<span class="dot r"></span><span class="msg">没有套件</span></span>';
+  }
+  const hit = aria2Health.get(name);
+  const tone = hit ? LEVEL_CLASS[hit.level] || "" : "";
+  const text = hit ? ARIA2_LEVEL_TEXT[hit.level] || "未知" : "未测";
+  const detail = hit ? hit.message || "未知状态" : "还没测过";
+  return `<span class="health-mini ${tone} job-aria2" id="job-aria2" data-aria2="${esc(name)}"`
+    + ` title="aria2「${esc(name)}」：${esc(detail)}（点一下重测）">`
+    + `<span class="dot ${tone}"></span><span class="msg">${esc(text)}</span></span>`;
+};
+
+/** 测这个任务用的那套 aria2，只换掉那个小灯——整块详情重绘会把滚动位置和悬停状态冲掉。 */
+const testJobAria2 = async (name) => {
+  if (!name) return;
+  try {
+    const res = await api(`/api/health/aria2?name=${encodeURIComponent(name)}`);
+    aria2Health.set(name, { ...res, at: Date.now() });
+  } catch (err) {
+    aria2Health.set(name, { level: "red", message: err.message, at: Date.now() });
+  }
+  const badge = document.getElementById("job-aria2");
+  if (badge && badge.dataset.aria2 === name) {
+    const wrap = document.createElement("span");
+    wrap.innerHTML = aria2Badge(name);
+    badge.replaceWith(wrap.firstElementChild);
+  }
+};
+
+const aria2Fresh = (name) => {
+  const hit = aria2Health.get(name);
+  if (!hit) return false;
+  if (Date.now() - (hit.at || 0) > ARIA2_TTL) { aria2Health.delete(name); return false; }
+  return true;
+};
+
+/* ---------- 右侧详情 ---------- */
+
+const emptyDetail = (text) => `
+  <div class="panel-body"><p class="empty">${esc(text)}</p></div>`;
+
+/* 详情面板的骨架只搭一次，之后只改里面的字。
+ *
+ * 原来每次轮询都 `panel.innerHTML = …`：几千行的表整张重建，浏览器要把每一行重新解析、
+ * 重新布局，滚动位置、悬停、正在点的按钮全都跟着丢。现在同一个任务上骨架（头、进度、表格壳）
+ * 一直是同一批节点，只有换任务才重搭；逐文件的行再按 entry.id 认人（见 paintFiles）。 */
+let detailJob = "";    // 骨架现在画的是哪个任务（空 = 没有任务态）
+let detailEls = null;  // 骨架里那几个固定节点
+// 下面这几个记着"上次画的是什么"，一样就不重画
+let descSig = "";
+let warnSig = "";
+let statusSig = "";
+let actionsSig = "";
+let lineSig = "";
+let barSig = "";
+let noteSig = "";
+let filterSig = "";
+// 「已删」的行默认不显示；点提示条上的「显示」临时展开看一眼，切任务就收回
+let showDeleted = false;
+// 文件表看哪一组（"" = 全部，其余见 ENTRY_GROUPS）。只影响显示，不动任何记录
+let entryFilter = "";
+// entry.id -> 这一行那个 <div>。换任务时清空：上一个任务的行不能搬给新任务用
+const rowCache = new Map();
+
+const mountDetail = (panel) => {
+  panel.innerHTML = `
+    <div class="panel-head job-head">
+      <div>
+        <div class="name-slot"></div>
+        <p class="panel-desc"></p>
+        <p class="job-facts"></p>
+        <p class="job-warn" hidden></p>
+      </div>
+      <div class="job-head-right">
+        <div class="job-status"></div>
+        <div class="job-actions"></div>
+      </div>
+    </div>
+    <div class="panel-body detail-body">
+      <div class="setup-card" hidden></div>
+      <div class="pick-panel" hidden>
+        <div class="pick-tools">
+          <button class="btn btn-sm pick-act" type="button" data-pick="refresh" title="回分享链接重新读一遍文件清单（平时不会自己去看分享）">刷新清单</button>
+          <button class="btn btn-sm pick-act" type="button" data-pick="none">清空</button>
+          <input class="pick-search" type="search" spellcheck="false" autocomplete="off"
+            placeholder="筛文件 / 文件夹：名字或路径，支持正则"
+            aria-label="按名字或路径筛选这份清单（文件和文件夹都算，支持正则表达式）"
+            title="整条路径、每一级文件夹名、文件名，三样都试一遍（^虚天战纪 能搜到那个文件夹，^第2季/^01 也各算各的），默认忽略大小写；也可写成 /正则/i 按字面解析（里面可以带 /）。筛选只改看得见的行，勾选和下载都不受影响" />
+          <span class="pick-search-note"></span>
+          <span class="pick-grow"></span>
+          <button class="btn btn-primary btn-sm pick-act" type="button" data-pick="start">开始下载</button>
+        </div>
+        <div class="pick-tree"></div>
+      </div>
+      <div class="line"></div>
+      <div class="bar"><i></i></div>
+      <div class="files-filter chips" hidden></div>
+      <p class="files-note" hidden></p>
+      <div class="files"></div>
+      <p class="files-empty empty" hidden></p>
+      <div class="job-log folded">
+        <div class="job-log-head" data-role="log-toggle" aria-expanded="false"
+          title="点一下展开 / 收起这个任务自己的日志">
+          <span class="job-log-caret">▸</span>
+          <span class="job-log-title">任务日志</span>
+          <span class="job-log-path mono"></span>
+          <span class="job-log-grow"></span>
+          <button class="btn btn-sm" type="button" data-log="full"
+            title="在弹窗里看全份日志（详情里只显示末尾 400 行）">完整日志</button>
+        </div>
+        <pre class="job-log-text"></pre>
+      </div>
+    </div>`;
+  detailEls = {
+    panel,
+    name: panel.querySelector(".name-slot"),
+    desc: panel.querySelector(".panel-desc"),
+    facts: panel.querySelector(".job-facts"),
+    warn: panel.querySelector(".job-warn"),
+    status: panel.querySelector(".job-status"),
+    actions: panel.querySelector(".job-actions"),
+    line: panel.querySelector(".detail-body .line"),
+    bar: panel.querySelector(".detail-body .bar"),
+    fill: panel.querySelector(".detail-body .bar > i"),
+    note: panel.querySelector(".detail-body .files-note"),
+    filter: panel.querySelector(".detail-body .files-filter"),
+    files: panel.querySelector(".files"),
+    empty: panel.querySelector(".detail-body .files-empty"),
+    setup: panel.querySelector(".setup-card"),
+    pick: panel.querySelector(".pick-panel"),
+    log: panel.querySelector(".job-log"),
+    logHead: panel.querySelector(".job-log-head"),
+    logText: panel.querySelector(".job-log-text"),
+    logPath: panel.querySelector(".job-log-path"),
+  };
+  // 换任务：名字那格要重画，行缓存作废（上一任务的行不能挪给新任务用）
+  descSig = warnSig = statusSig = actionsSig = lineSig = barSig = noteSig = filterSig = "";
+  showDeleted = false;
+  entryFilter = "";   // 换任务回到「全部」：新任务先看全貌，别让人以为文件丢了
+  // 筛选框跟着换任务一起清：上个任务的筛选词套在新任务上，多半只会画出一片空
+  pickFilter = "";
+  pickShown = null;
+  rowCache.clear();
+};
+
+/** 任务名是只读的：它同时是本机落盘目录名和云端转存目录名，建好就不再改。 */
+const paintName = (job) => {
+  const slot = detailEls.name;
+  if (slot.textContent === job.name) return;
+  slot.innerHTML = `<h2 class="name" title="${esc(job.name)}">${esc(job.name)}</h2>`;
+};
+
+
+const paintFacts = (job) => {
+  const el = detailEls.facts;
+  if (!el) return;
+  const facts = job.facts || {};
+  const chips = [];
+  if (facts.provider_label) {
+    chips.push(`<span class="fact" title="网盘类型">${esc(facts.provider_label)}</span>`);
+  }
+  const transferWhy = facts.transfer
+    ? "分享任务：先把文件转存到自己的盘，下完就删副本"
+    : facts.link === "分享直取"
+      ? "分享任务：不转存，直接读分享里的那个文件"
+      : "挂载盘任务：直接读网盘里的原文件，没有转存副本";
+  chips.push(`<span class="fact" title="${transferWhy}">${facts.transfer ? "需转存" : "不需转存"}</span>`);
+  if (facts.link) {
+    chips.push(`<span class="fact" title="谁去向网盘要下载地址">下载链接：${esc(facts.link)}</span>`);
+  }
+  if (facts.traffic === true || facts.traffic === false) {
+    chips.push(`<span class="fact${facts.traffic ? " warn" : ""}" title="下载流量是否经过 OpenList 那台机器">${facts.traffic ? "走 OpenList 流量" : "不过 OpenList 流量"}</span>`);
+  }
+  // 「容量不够，等待中」：条目本身还是待下载，不造假状态，但得让人看见在等什么
+  if (job.waiting?.text) {
+    chips.push(`<span class="fact warn" title="这条队列这一轮为什么没动静">${esc(job.waiting.text)}</span>`);
+  }
+  el.innerHTML = chips.join("");
+};
+
+/** 一句话：「从哪下 → aria2 通不通」。来源永远写全（挂着 + subpath），不做基于名字的省略；
+ *  交给哪套不写（套件名在灯的悬停提示里），界面上只留连通性。 */
+const paintDesc = (job) => {
+  const where = jobSource(job);
+  // 分享任务没有挂载路径：它下的是"转存到我自己盘里的副本"，来源写清是哪条分享。
+  const shareId = job.share_id || "";
+  const sig = [shareId, where, job.dest || "", job.aria2 || "", job.delete_after || ""].join("\u0001");
+  if (sig === descSig) return;
+  descSig = sig;
+  const link = shareLink(job);
+  detailEls.desc.title = `${shareId ? (link || shareId) : where}${job.dest ? ` → ${job.dest}` : ""}`;
+  const source = shareId
+    ? (link
+      ? `<a class="mono share-link" href="${esc(link)}" target="_blank" rel="noreferrer">${esc(link)}</a>`
+      : `<span class="mono">分享 ${esc(shareId)}</span>`)
+    : `<span class="fact" title="${esc(where)}">${esc((job.mount || job.drive || "").replace(/\/+$/, "") || "挂载")}</span>`
+      + `<span class="hint"> › </span>`
+      + `<span class="mono" title="${esc(where)}">${esc(elidePath((job.subpath || "").replace(/^\/+/, "")))}</span>`;
+  // 分享任务：转存副本下完必删，这是定死的，不写在页面上；挂载盘任务只有用户勾了删源才提示一句
+  const deletesSource = !shareId && job.delete_after === "cloud";
+  detailEls.desc.innerHTML = `${source}<span class="hint"> → </span>`
+    + `<span>aria2${job.aria2 ? `(<b>${esc(job.aria2)}</b>)` : ""} ${aria2Badge(job.aria2)}</span>`
+    + (deletesSource
+      ? `<span class="hint"> · </span><span title="建任务时勾了「下完删网盘原件」：每个文件校验通过后从网盘删掉">下载完会删源文件</span>`
+      : "");
+};
+
+/** 云端还有没清掉的副本：删除任务会被拒（先补删云端），这件事得写在页面上而不是只弹一次 toast。 */
+const paintWarn = (job) => {
+  const left = (job.entries || []).filter((e) => e.cloud_state === "failed").length;
+  const sig = `${left}`;
+  if (sig === warnSig) return;
+  warnSig = sig;
+  const el = detailEls.warn;
+  if (!left) {
+    el.hidden = true;
+    el.textContent = "";
+    return;
+  }
+  el.hidden = false;
+  el.textContent = `还有 ${left} 个云端副本没清掉：先点「补删云端」，清干净了才能删掉这个任务。`;
+};
+
+/** 一个任务只显示一个状态（common.js 的 jobState 汇总），别和文件级的 pill 混。 */
+const paintStatus = (job) => {
+  const state = jobState(job);
+  if (state === statusSig) return;
+  statusSig = state;
+  detailEls.status.innerHTML = jobStatusPill(state);
+};
+
+/** 按钮只在"哪些能点"变了才重画；同一组按钮不换节点，点了之后原地置灰就行。 */
+const paintActions = (job, s, stopped) => {
+  // 暂停和继续是同一件事的两个方向，合成一个按钮：没暂停时显示「暂停」，暂停了就变成「继续」。
+  const pausedNow = Boolean(job.paused) && !stopped;
+  const cloudLeft = job.entries.filter((e) => e.cloud_state === "failed").length;
+  // 分享任务的转存副本也要清：所以「补删云端」不只看 delete_after，分享任务同样要有
+  const cleansCloud = Boolean(job.share_id) || job.delete_after === "cloud";
+  const picking = Boolean(job.await_pick);
+  const sig = [job.id, picking, stopped, pausedNow, s.failed, cleansCloud, cloudLeft].join("|");
+  if (sig === actionsSig) return;
+  actionsSig = sig;
+  const copyTitle = "复制任务：把任务名、来源和提取码填进左上角的新建表单，改完点保存就是一条新任务";
+  if (picking) {
+    // 一个文件都还没提交：暂停/继续/重试/补删都无从谈起，只留「复制」和「删除」（日志在下面展开了看）
+    detailEls.actions.innerHTML = `
+      <button class="btn btn-sm" data-act="copy" title="${copyTitle}">复制任务</button>
+      <button class="btn btn-sm btn-danger" data-act="purge"
+        title="删除任务：还没开始下载，删掉只清记录；转存过的云端副本按下面的提示补删">删除任务</button>`;
+    return;
+  }
+  const toggleAct = pausedNow ? "resume" : "pause";
+  const toggleLabel = pausedNow ? "继续" : "暂停";
+  const toggleTitle = pausedNow
+    ? "继续：把暂停中的文件放回 aria2 队列"
+    : "暂停：在途文件暂停，排队的不再提交";
+  detailEls.actions.innerHTML = `
+    <button class="btn btn-sm" data-act="${toggleAct}" title="${toggleTitle}"${stopped ? " disabled" : ""}>${toggleLabel}</button>
+    ${cleansCloud ? `<button class="btn btn-sm" data-act="cleanup-cloud"
+      title="把删云端失败的条目再删一遍"${cloudLeft ? "" : " disabled"}>补删云端${cloudLeft ? ` (${cloudLeft})` : ""}</button>` : ""}
+    <button class="btn btn-sm" data-act="retry" title="把失败的条目重新排进调度"
+      ${s.failed ? "" : "disabled"}>重试失败${s.failed ? ` (${s.failed})` : ""}</button>
+    <button class="btn btn-sm" data-act="copy" title="${copyTitle}">复制任务</button>
+    <button class="btn btn-sm btn-danger" data-act="purge"
+      title="${cloudLeft
+        ? `还有 ${cloudLeft} 个云端副本没清掉：先点「补删云端」，清干净了才能删`
+        : "删除任务：先弹框确认，再让 aria2 停手、清掉这次任务转存进云端的副本，把这条任务从列表里删掉（删了不能恢复）"}">删除任务</button>`;
+};
+
+/** 进度三段（完成数 · 已下/总量 · 百分比）和下面那根条；数值没动就一个节点都不碰。 */
+const paintProgress = (job, s, tone) => {
+  const parts = progressParts(job, s);
+  const lineNow = parts.join("\u0001");
+  if (lineNow !== lineSig) {
+    lineSig = lineNow;
+    detailEls.line.innerHTML = parts.map((t) => `<span>${t}</span>`).join("");
+  }
+  const barNow = `${s.width}|${tone}`;
+  if (barNow === barSig) return;
+  barSig = barNow;
+  detailEls.bar.className = tone ? `bar ${tone}` : "bar";
+  detailEls.fill.style.width = `${s.width}%`;
+};
+
+/* 逐文件的行：AriaNg 那样一块一块，不是一张宽表。
+ *
+ * 一块三截：上面「文件名 · 状态 · 速度 · 按钮」，中间一根进度条（条尾写百分比），
+ * 下面「已下/大小 · 剩余 · 连接数」和一串小标签（云端 / 第几次 / 错误）。
+ * 原来 13 列横着排，窄屏要横向滚，而且速度、剩余这些每秒都在变的数字和一堆静态列挤在一屏。
+ *
+ * 增量渲染没变：还是按 entry.id 认人，指纹一样连节点都不换；变了的那一块也只改变了的那格
+ * ——同一格里的按钮能留就留（正在悬停/正要点的那个不会被打断）。指纹把渲染用到的字段都
+ * 算进去：重试、补删、换套件会改 attempts/error/cloud_state 这些"状态没变但内容变了"的格。 */
+const rowSig = (e) => [
+  e.id, e.name, e.rel_path, e.done || 0, e.size || 0, e.total || 0, e.speed || 0, e.conn || 0, e.status,
+  e.cloud_state || "", e.cloud_path || "", e.via || "", e.aria2 || "",
+  e.url_host || "", e.attempts || 0, e.error || "",
+].join("\u0001");
+
+/** 一块里每一格画什么。DOM 顺序就是这个顺序，摆在哪由 app.css 的 grid-template-areas 决定。 */
+const rowCells = (e) => [
+  { cls: "frow-name", title: e.rel_path, html: esc(e.rel_path || e.name) },
+  { cls: "frow-stat", html: statusPill(e.status) },
+  { cls: "frow-speed", html: fmtSpeed(e.speed) },
+  { cls: "frow-ops", html: entryActions(e) },
+  // 百分比写在条右边的固定格里，不压在填充上：浅轨上的白字、深填充上的黑字都看不清
+  { cls: "frow-bar", html: `<span class="frow-track"><i style="width:${barWidth(e)}%"></i></span>`
+      + `<b class="frow-pct">${entryPct(e)}</b>` },
+  { cls: "frow-nums", html: entryNums(e) },
+  { cls: "frow-chips", html: entryChips(e) },
+];
+
+/** `cell.__sig` 是纯 JS 属性（不进 DOM 属性），记着这一格上次画的是什么。 */
+const paintRow = (row, e) => {
+  row.dataset.st = e.status;   // 状态色走 CSS（.frow[data-st="failed"] …），不用每格自己判断
+  rowCells(e).forEach((c, i) => {
+    let cell = row.children[i];
+    if (!cell) {
+      cell = document.createElement("div");
+      row.appendChild(cell);
+    }
+    const sig = [c.cls || "", c.title || "", c.html].join("\u0001");
+    if (cell.__sig === sig) return;
+    cell.__sig = sig;
+    cell.className = c.cls || "";
+    if (c.title) cell.title = c.title; else cell.removeAttribute("title");
+    cell.innerHTML = c.html;
+  });
+  row.__sig = rowSig(e);
+};
+
+const buildRow = (e) => {
+  const row = document.createElement("div");
+  row.className = "frow";
+  paintRow(row, e);
+  return row;
+};
+
+/** 「已删 N 个」那条提示：只说数量，不信任何文件；按钮只是把删掉的行临时展开。 */
+const paintNote = (job) => {
+  const gone = job.entries.filter((e) => e.status === "deleted").length;
+  const el = detailEls.note;
+  // hidden 每次都要定：renderDetail 先按「在挑文件」把它放开，命中下面的 sig 短路时
+  // 就没人再收了，没有「已删」的任务会留一条空白的提示条
+  el.hidden = !gone;
+  const sig = `${gone}|${showDeleted}`;
+  if (sig === noteSig) return;
+  noteSig = sig;
+  if (!gone) {
+    el.innerHTML = "";
+    return;
+  }
+  el.innerHTML = `已删 ${gone} 个文件，不在这里显示`
+    + `<span class="hint">（盘上和云端的文件都没动）</span>`
+    + `<button class="linklike" data-toggle="deleted">${showDeleted ? "收起" : "显示"}</button>`;
+};
+
+/* ---------- 文件按状态分组 ----------
+ *
+ * 一个任务里几十个文件、状态各不相同，混在一列里看不出「还剩多少没下」「下完的在哪」。
+ * 分组的边界照后端 infra/db.py 的状态机来，别在这儿造新状态；**顺序就是文件的流转顺序**，
+ * 一排按钮从左到右正好是一个文件的一生：排队 → 取链 → 进 aria2 → 下载 → 完成，
+ * 出了岔子的两档（已暂停、失败）压在最右边：
+ *   pending / retry / linking    → 待提交（还在本地队列，没交给 aria2：算容量、转存、
+ *                                  取直链都是"提交前的准备"，对人不该是三个状态）
+ *   queued                       → 排队中（aria2 收下了，还没轮到跑）
+ *   downloading                  → 下载中
+ *   verified / cleaned           → 已完成
+ *   paused                       → 已暂停
+ *   failed / cancelled / removed → 失败
+ * skipped（挑文件时没勾）和 deleted（点了 ✕）不进这七组：前者压根不画，后者走上面那条「已删」提示。
+ * 按钮上的字和每行的小状态（common.js 的 STATUS_TEXT）必须是同一个词，别一处叫「待下载」一处叫「待提交」。
+ */
+const ENTRY_GROUPS = [
+  { key: "", label: "全部", hit: () => true },
+  { key: "wait", label: "待提交", hit: (e) => e.status === "pending" || e.status === "retry" || e.status === "linking" },
+  { key: "queued", label: "排队中", hit: (e) => e.status === "queued" },
+  { key: "busy", label: "下载中", hit: (e) => e.status === "downloading" },
+  { key: "done", label: "已完成", hit: (e) => e.status === "verified" || e.status === "cleaned" },
+  { key: "paused", label: "已暂停", hit: (e) => e.status === "paused" },
+  { key: "failed", label: "失败", hit: (e) => e.status === "failed" || e.status === "cancelled" || e.status === "removed" },
+];
+const groupOf = (key) => ENTRY_GROUPS.find((g) => g.key === key) || ENTRY_GROUPS[0];
+/** 这个任务里会被画出来的那些行：没勾的和（默认收起、没点「显示」时的）已删的不算。 */
+const listedEntries = (job) => {
+  // 没勾的行永远不画；删掉的行默认不画，点「显示」才展开
+  return job.entries.filter((e) => e.status !== "skipped" && (showDeleted || e.status !== "deleted"));
+};
+
+const paintFilters = (job) => {
+  const el = detailEls.filter;
+  const listed = listedEntries(job);
+  const counts = ENTRY_GROUPS.map((g) => listed.filter(g.hit).length);
+  // 七组永远都在，空的那组也照画（写「已暂停(0)」、颜色压暗）：分组本身得让人看见，
+  // 不能因为这一组暂时是空的就消失，否则没人知道这里还能按状态筛。整个任务一个文件都没有才不摆。
+  el.hidden = !job.entries.length;
+  const sig = `${entryFilter}|${counts.join(",")}`;
+  if (sig === filterSig) return;
+  filterSig = sig;
+  el.innerHTML = ENTRY_GROUPS.map((g, i) => {
+    const zero = !counts[i];
+    return `<button class="chip${g.key === entryFilter ? " on" : ""}${zero ? " zero" : ""}" type="button"`
+      + ` data-entry-filter="${g.key}"${zero ? ' title="这一组现在没有文件"' : ""}>`
+      + `${g.label}<span class="n">(${counts[i]})</span></button>`;
+  }).join("");
+};
+
+const paintFiles = (job) => {
+  const box = detailEls.files;
+  const live = new Set();
+  let cursor = box.firstElementChild;
+  // 没勾的行永远不画；删掉的行默认不画，点「显示」才展开——两条都照样穿过 rowCache，不新建节点。
+  // 再往上一层是「当前点中的那一组」：切组只是换一批 id 走同一套增量逻辑。
+  const listed = listedEntries(job);
+  const shown = listed.filter(groupOf(entryFilter).hit);
+  shown.forEach((e) => {
+    const sig = rowSig(e);
+    live.add(e.id);
+    let row = rowCache.get(e.id);
+    if (!row) {
+      row = buildRow(e);
+      rowCache.set(e.id, row);
+    } else if (row.__sig !== sig) {
+      paintRow(row, e);
+    }
+    // 已经在位就什么都不做——顺序没变时每一步都走这条分支，一次 DOM 写都不发生
+    if (row === cursor) cursor = cursor.nextElementSibling;
+    else box.insertBefore(row, cursor);
+  });
+  // 条目少了（极少见）：多出来的行连缓存一起清掉
+  while (cursor) {
+    const next = cursor.nextElementSibling;
+    cursor.remove();
+    cursor = next;
+  }
+  rowCache.forEach((row, id) => { if (!live.has(id)) rowCache.delete(id); });
+  // 七组常驻，所以「点了个空组」和「整个任务没有可显示的文件」都会落到这儿：各说一句，别留一片白
+  const empty = detailEls.empty;
+  empty.hidden = Boolean(shown.length);
+  if (!empty.hidden) {
+    empty.textContent = listed.length
+      ? `「${groupOf(entryFilter).label}」这一组里没有文件；点「全部」看全部 ${listed.length} 个`
+      : "这个任务里没有可显示的文件（没勾的和已删的不在这里）";
+  }
+};
+
+/* ---------- 详情里的勾选树 ----------
+ *
+ * 两种时候都用这棵树，只是能勾的东西不一样：
+ *   · 任务刚建好还没挑过（`await_pick`）：默认一个都不勾，勾什么下什么；没勾的记录成没勾，
+ *     不进队列、界面上不标任何状态。
+ *   · 已经在下了：树照样留着——每行后面跟着它自己的状态，还能把没勾过的重新勾回来
+ *     排队，这就是「边下边加」。正在下/已下完的行勾不动。
+ *
+ * 树是拿 overview 里的 entries 现搭的，不为它单开接口（条目本来每 3 秒整份送到浏览器）。
+ * 只在「换任务 / 换模式 / 条目数变了」时重搭 DOM，勾选和状态只改节点属性——几千行也不卡。 */
+const emptyPickState = () => ({
+  jobId: "", sig: "", mode: "pick", chosen: new Set(), closed: new Set(), base: "", baseOpen: false,
+  files: new Map(), dirs: new Map(),
+});
+let pickState = emptyPickState();
+
+/* 「清空」那一行的筛选框：几千个文件时按名字/路径找，支持正则。
+ *
+ * 只改看得见的行（hidden），不动记录、不碰勾选、也不重搭 DOM——重搭几千行要几十毫秒，
+ * 而且会把勾好的、滚到哪儿全丢掉。`pickShown` 是"现在画得出来的文件"：
+ * 勾目录、树顶「全部文件」都只对这几个生效，否则筛完点一下全选，会把筛掉的那些也下下来。 */
+let pickFilter = "";     // 框里的原文（原样留着，重置时才清）
+let pickShown = null;    // null = 没在筛选（全都画着）；Set = 现在看得见的文件路径
+let pickFilterTimer = 0; // 敲键盘时的防抖，别每敲一个字就把几千行过一遍
+
+let sharePanel = { jobId: "", tree: null, entries: {}, error: "", message: "", loading: false };
+
+const shareRows = (tree, states) => {
+  const out = [];
+  const walk = (node) => {
+    (node.children || []).forEach(walk);
+    if (!node.dir) {
+      out.push({
+        rel_path: node.rel_path,
+        size: Number(node.size) || 0,
+        status: states[node.rel_path] || "missing",
+      });
+    }
+  };
+  (tree || []).forEach(walk);
+  return out;
+};
+
+/**
+ * 树的数据来自任务里存下的那份清单（建任务时记的），请求从不主动去读分享；
+ * refresh=true 才回分享链接重新读一次（用户点「刷新清单」）。
+ */
+/** 目录结构还在后台读（新建任务那一步挪到后台了）：1 秒后再问一次，读完就重画。 */
+const sharePoll = { jobId: "", tries: 0 };
+const scheduleShareRepaint = (jobId) => {
+  if (sharePoll.jobId !== jobId) { sharePoll.jobId = jobId; sharePoll.tries = 0; }
+  if (sharePoll.tries >= 60) { sharePanel.loading = false; return; }   // 一分钟还没好就别当心跳了
+  sharePoll.tries += 1;
+  setTimeout(async () => {
+    const job = findJob(jobId);
+    if (!job || sharePanel.jobId !== jobId || !sharePanel.loading) return;
+    await loadSharePanel(job);
+    const now = findJob(selected);
+    if (now && now.id === jobId) paintPickPanel(now, Boolean(now.await_pick));
+  }, 1000);
+};
+
+const loadSharePanel = async (job, refresh = false) => {
+  try {
+    const out = await api(`/api/jobs/${job.id}/share${refresh ? "/refresh" : ""}`, {
+      method: refresh ? "POST" : "GET",
+    });
+    const loading = Boolean(out.loading);
+    sharePanel = {
+      jobId: job.id,
+      tree: loading ? null : (out.tree || []),
+      entries: out.entries || {},
+      message: out.message || "",
+      error: "",
+      loading,
+    };
+    if (loading) scheduleShareRepaint(job.id);
+    else sharePoll.jobId = "";
+  } catch (err) {
+    sharePanel = {
+      jobId: job.id, tree: null, entries: {}, message: "",
+      error: `读不了这条分享：${err.message}`, loading: false,
+    };
+    sharePoll.jobId = "";
+  }
+};
+
+/** 这次选的东西共同的父目录（相对挂载根）。分享任务不分叉，返回空串。 */
+const pickBase = (entries, job) => {
+  if (!job || job.share_id) return "";
+  const dirs = entries
+    .filter((entry) => entry.status !== "removed")
+    .map((entry) => String(entry.rel_path || "").split("/").filter(Boolean).slice(0, -1));
+  if (!dirs.length) return "";
+  let common = dirs[0];
+  for (const segs of dirs.slice(1)) {
+    let i = 0;
+    while (i < common.length && i < segs.length && common[i] === segs[i]) i += 1;
+    common = common.slice(0, i);
+  }
+  return common.join("/");
+};
+
+/** 平铺的 rel_path → 目录树；目录自己再滚一遍大小和文件数，「3 个 · 1.2 GB」就是这么来的。
+ *  base 是树的起点：树根不再是挂载根，而是这次选的东西的共同父目录。 */
+const buildPickTree = (entries, base = "") => {
+  const skip = String(base || "").split("/").filter(Boolean);
+  const root = { dir: true, path: "", name: "", children: [], files: [], size: 0, count: 0 };
+  const dirs = new Map([["", root]]);
+  for (const entry of entries) {
+    if (entry.status === "removed") continue;   // aria2 里没了：留着只会让人以为还能勾
+    const all = String(entry.rel_path || entry.name || "").split("/").filter(Boolean);
+    const parts = skip.length && all.slice(0, skip.length).join("/") === skip.join("/")
+      ? all.slice(skip.length)
+      : all;
+    if (!parts.length) continue;
+    let parent = root;
+    for (let i = 0; i < parts.length - 1; i += 1) {
+      const path = parts.slice(0, i + 1).join("/");
+      let node = dirs.get(path);
+      if (!node) {
+        node = { dir: true, path, name: parts[i], children: [], files: [], size: 0, count: 0 };
+        dirs.set(path, node);
+        parent.children.push(node);
+      }
+      parent = node;
+    }
+    parent.files.push({
+      path: entry.rel_path, name: parts[parts.length - 1],
+      size: Number(entry.size) || 0, status: entry.status,
+    });
+  }
+  const roll = (node) => {
+    node.size = node.files.reduce((sum, file) => sum + file.size, 0);
+    node.count = node.files.length;
+    for (const child of node.children) { roll(child); node.size += child.size; node.count += child.count; }
+  };
+  roll(root);
+  const by = new Intl.Collator("zh-Hans-CN", { numeric: true });
+  const sort = (node) => {
+    node.children.sort((a, b) => by.compare(a.name, b.name));
+    node.files.sort((a, b) => by.compare(a.name, b.name));
+    node.children.forEach(sort);
+  };
+  sort(root);
+  return root;
+};
+
+const pickFileHtml = (file, depth) => {
+  // 已经在任务里的（正在下 / 已下完）：一开始就画成「勾上且勾不动」，别等 syncPickPanel 才变
+  const mine = pickState.mode !== "pick" && !ADDABLE.includes(file.status);
+  // 已经在任务里的行：勾上，但不用 disabled——浏览器会把禁用态画成灰勾，和别的蓝勾对不上；
+  // 挡点击交给 data-locked（CSS pointer-events: none）与 change 处理器里的兜底
+  const locked = mine ? ' checked data-locked="1" tabindex="-1" aria-disabled="true"' : "";
+  return `<div class="pick-row" style="--depth:${depth}">
+  <span class="pick-caret"></span>
+  <input type="checkbox" class="pick-check" data-file="${esc(file.path)}"${locked} />
+  <span class="pick-name" title="${esc(file.path)}">${esc(file.name)}</span>
+  <span class="pick-state" data-state="${esc(file.path)}"></span>
+  <span class="pick-size">${fmtBytes(file.size)}</span>
+</div>`;
+};
+
+const pickDirHtml = (node, depth) => {
+  const closed = pickState.closed.has(node.path);
+  const caret = closed ? "▸" : "▾";
+  return `<div class="pick-node">
+  <div class="pick-row" style="--depth:${depth}">
+    <button class="pick-caret${closed ? "" : " is-open"}" type="button" data-twist="${esc(node.path)}"
+      aria-expanded="${closed ? "false" : "true"}" title="展开 / 收起">${caret}</button>
+    <input type="checkbox" class="pick-check" data-dir="${esc(node.path)}" />
+    <span class="pick-name" title="${esc(node.path)}">${esc(node.name)}</span>
+    <span class="pick-size">${node.count} 个 · ${fmtBytes(node.size)}</span>
+  </div>
+  <div class="pick-children"${closed ? " hidden" : ""}>${node.children.map((child) => pickDirHtml(child, depth + 1)).join("")}${
+    node.files.map((file) => pickFileHtml(file, depth + 1)).join("")}</div>
+</div>`;
+};
+
+/** 树顶那一行：它不在任何目录里，是整个清单的根。
+ *  勾上 = 一次把树上所有文件（分享里的几个顶级目录一起）都选上；取消 = 全不选。
+ *  和目录行走同一套 pickState.dirs（根的 key 是空串），所以半选态、锁定态不用另写一份。 */
+const pickRootHtml = (tree) => {
+  const closed = pickState.closed.has("");
+  const caret = closed ? "▸" : "▾";
+  const dirs = tree.children.length;
+  const size = `${dirs ? `${dirs} 个目录 · ` : ""}${tree.count} 个文件 · ${fmtBytes(tree.size)}`;
+  return `<div class="pick-node pick-node-root">
+  <div class="pick-row pick-row-root" style="--depth:0">
+    <button class="pick-caret${closed ? "" : " is-open"}" type="button" data-twist=""
+      aria-expanded="${closed ? "false" : "true"}" title="展开 / 收起">${caret}</button>
+    <input type="checkbox" class="pick-check" data-dir="" title="全选：这一棵树里的文件一次全勾上 / 全取消" />
+    <span class="pick-name" title="勾这个框 = 全选，取消 = 全不选">全部文件</span>
+    <span class="pick-size">${size}</span>
+  </div>
+  <div class="pick-children"${closed ? " hidden" : ""}>${tree.children.map((child) => pickDirHtml(child, 1)).join("")}${
+    tree.files.map((file) => pickFileHtml(file, 1)).join("")}</div>
+</div>`;
+};
+
+/** 只有这三种状态算「这条任务里没有它」，追加模式下能勾回来。 */
+const ADDABLE = ["skipped", "deleted", "missing"];
+
+/** 这一行现在能不能勾：挑文件时全能勾，已经在下时只有没下过的（没勾 / ✕ 掉）能加回来。 */
+const pickable = (path) => {
+  if (pickState.mode === "pick") return true;
+  const file = pickState.files.get(path);
+  return Boolean(file) && ADDABLE.includes(file.status);
+};
+
+/** 筛选框里的文字 → 正则。
+ *  留空 = 不过滤；写成 `/正则/标志` 就按字面解析（里面可以带 /，如 `/^S\d+/i`），
+ *  其余整段当正则、默认忽略大小写（中文大小写无所谓，英文剧集名 S01/s01 都能筛到）。
+ *  g 和 y 会记住上次匹配到哪儿，一次次 test 会跳着来，这里直接去掉。 */
+const pickMatcherOf = (text) => {
+  const raw = String(text || "").trim();
+  if (!raw) return { re: null, error: "" };
+  let body = raw;
+  let flags = "i";
+  const literal = raw.match(/^\/(.+)\/([a-z]*)$/);
+  if (literal) { body = literal[1]; flags = literal[2] || ""; }
+  try {
+    return { re: new RegExp(body, (flags || "").replace(/[gy]/g, "")), error: "" };
+  } catch (err) {
+    return { re: null, error: `正则不合法：${(err && err.message) || err}` };
+  }
+};
+
+/** 一行要试的三样东西：整条路径、每一级文件夹名、文件名（最后一段就是文件名）。
+ *  `data-file` 是 `6凡ren修👈xian传/虚天战纪/01.mp4`，可人看见的是「虚天战纪」和「01.mp4」两截——
+ *  只拿整条路径去对 `^`，开头是上一级目录，永远对不上；所以每一段都单独试一次。 */
+const pickSegs = (path) => String(path || "").split("/").filter(Boolean);
+
+/** 一个目录里"现在算数"的叶子：没在筛选时是全部，筛选时只有画得出来的那几个。 */
+const pickLeaves = (path) => {
+  const all = pickState.dirs.get(path) || [];
+  return pickShown ? all.filter((leaf) => pickShown.has(leaf)) : all;
+};
+
+/** 把筛选落到树上：只翻每一行的 hidden，记录、勾选、DOM 结构都不动。
+ *  命中的判据有两套：文件看自己的路径，**目录看自己的路径**（想找「第 2 季」这种文件夹，得能搜到它），
+ *  没有自己命中的目录留不留看它下面还有没有匹配的文件（父目录藏了，匹配的文件就跟着看不见了）；
+ *  命中的目录一律摊开——搜的就是它，里面的东西就是这次要看的东西。清掉筛选就恢复原来的折叠。 */
+const applyPickFilter = () => {
+  const el = detailEls && detailEls.pick;
+  const tree = el && el.querySelector(".pick-tree");
+  if (!tree) return;
+  const { re, error } = pickMatcherOf(pickFilter);
+  const filtering = Boolean(re);
+  // 正则写错时照旧全画出来：把树筛成空只会让人以为文件没了
+  pickShown = filtering ? new Set() : null;
+  const hits = (text) => {
+    if (!filtering) return true;
+    re.lastIndex = 0;                 // 保险：带 g/y 的正则会记住上次匹配到哪儿
+    const ok = re.test(text);
+    re.lastIndex = 0;
+    return ok;
+  };
+  let dirHits = 0;
+  // 一行算不算命中：整条路径、每一级文件夹名、文件名各试一遍——
+  // `^第2季` 要能搜到那个文件夹，`^01` 要能搜到 `…/第2季/01.mp4`（它爸的名字不该挡住它）
+  const hitRow = (path) => {
+    if (hits(path)) return true;
+    return pickSegs(path).some((seg) => hits(seg));
+  };
+  // forced = 上级目录自己就命中了，下面整棵跟着露出来
+  const walk = (nodeEl, forced) => {
+    const kids = nodeEl.querySelector(":scope > .pick-children");
+    const selfBox = nodeEl.classList.contains("pick-node-root")
+      ? null   // 树顶那行是「全部文件」，没有自己的路径可搜
+      : nodeEl.querySelector(":scope > .pick-row input[data-dir]");
+    const selfHit = Boolean(forced || (selfBox && hitRow(selfBox.dataset.dir)));
+    if (selfHit && selfBox && !forced) dirHits += 1;
+    let kept = 0;
+    if (kids) {
+      for (const child of kids.children) {
+        if (child.classList.contains("pick-node")) {
+          kept += walk(child, selfHit);
+        } else if (child.classList.contains("pick-row")) {
+          const box = child.querySelector("input[data-file]");
+          if (!box) continue;
+          const on = Boolean(selfHit || hitRow(box.dataset.file));
+          child.hidden = !on;
+          if (!on) continue;
+          kept += 1;
+          if (pickShown) pickShown.add(box.dataset.file);
+        }
+      }
+      if (filtering) kids.hidden = false;
+    }
+    // 树顶那行不算：它一直是总数的落脚点（一个都没匹配上也留着，好让人知道这棵树有几行）
+    if (!nodeEl.classList.contains("pick-node-root")) nodeEl.hidden = filtering && !selfHit && kept === 0;
+    return kept;
+  };
+  for (const node of tree.children) if (node.classList.contains("pick-node")) walk(node, false);
+  syncPickPanel();   // 目录的勾 / 半选得按"现在看得见的叶子"重算
+  const note = el.querySelector(".pick-search-note");
+  const box = el.querySelector(".pick-search");
+  if (box) box.setAttribute("aria-invalid", error ? "true" : "false");
+  if (!note) return;
+  const total = pickState.files.size;
+  const shown = pickShown ? pickShown.size : total;
+  note.textContent = error
+    ? error
+    : !filtering
+      ? ""
+      : shown || dirHits
+        ? `筛出 ${shown} 个文件${dirHits ? ` · ${dirHits} 个目录` : ""} / 共 ${total} 个`
+        : `没有文件或目录匹配（共 ${total} 个）`;
+  note.classList.toggle("bad", Boolean(error) || (filtering && !shown && !dirHits));
+};
+
+/** 勾选态、半选态、展开态、每行状态、已选合计、按钮文案，一次全同步。 */
+const syncPickPanel = () => {
+  const el = detailEls && detailEls.pick;
+  if (!el) return;
+  const picking = pickState.mode === "pick";
+  // 已经在任务里的（正在下、已下完）要勾上并且勾不动：那个框的意思是「这条任务里有它」，
+  // 不是「这次挑了它」。以前只是禁用，看着像没选。
+  const inTask = (path) => Boolean(pickState.files.get(path)) && !pickable(path);
+  el.querySelectorAll("input[data-file]").forEach((box) => {
+    const path = box.dataset.file;
+    const mine = inTask(path);
+    box.toggleAttribute("data-locked", mine);
+    box.disabled = !mine && !pickable(path);
+    box.checked = mine || pickState.chosen.has(path);
+  });
+  el.querySelectorAll("input[data-dir]").forEach((box) => {
+    const leaves = pickLeaves(box.dataset.dir);
+    const on = leaves.filter((path) => pickState.chosen.has(path) || inTask(path)).length;
+    // 整条目录都在任务里：勾上、勾不动，同样不许走 disabled（浏览器会画成灰勾）
+    const allMine = leaves.length > 0 && leaves.every(inTask);
+    box.toggleAttribute("data-locked", allMine);
+    box.disabled = !allMine && leaves.every((path) => !pickable(path));
+    box.checked = leaves.length > 0 && on === leaves.length;
+    box.indeterminate = on > 0 && on < leaves.length;
+  });
+  // 每行后面的小状态：挑文件时全是「待提交」，没必要占一行地方，只在追加模式下显示；
+  // 没勾的行一个状态字都不写——它只是没被勾上，不是「删了」
+  el.querySelectorAll(".pick-state").forEach((tag) => {
+    const file = pickState.files.get(tag.dataset.state);
+    if (picking || !file || file.status === "skipped" || file.status === "missing") {
+      tag.hidden = true;
+      tag.innerHTML = "";
+      return;
+    }
+    tag.hidden = false;
+    tag.innerHTML = statusPill(file.status);
+  });
+  el.querySelectorAll("[data-twist]").forEach((twist) => {
+    const closed = pickState.closed.has(twist.dataset.twist);
+    twist.textContent = closed ? "▸" : "▾";
+    twist.setAttribute("aria-expanded", closed ? "false" : "true");
+    // 筛选时整棵树是摊开的：这时候收起一个目录，等于把筛出来的行藏起来，所以折叠按钮先停用
+    twist.disabled = Boolean(pickShown);
+    const children = twist.closest(".pick-node")?.querySelector(".pick-children");
+    if (children && !pickShown) children.hidden = closed;
+  });
+  // 追加模式下没有一个能加回的条目，那几个按钮就是纯噪音，收起来；
+  // 筛选框留着——树本身几千行，找文件还是要靠它
+  const tools = el.querySelector(".pick-tools");
+  const jobNow = findJob(selected);
+  if (tools) tools.classList.toggle("no-acts", !jobNow?.share_id && ![...pickState.files.keys()].some(pickable));
+  const start = el.querySelector('[data-pick="start"]');
+  if (start) {
+    start.disabled = pickState.chosen.size === 0;
+    start.textContent = picking
+      ? (pickState.chosen.size ? `开始下载（${pickState.chosen.size} 个）` : "勾选要下的文件")
+      : (pickState.chosen.size ? `加入下载（${pickState.chosen.size} 个）` : "加入下载");
+  }
+};
+
+const paintPickPanel = (job, picking) => {
+  const el = detailEls && detailEls.pick;
+  if (!el) return;
+  const mode = picking ? "pick" : "add";
+  const entries = job.entries.filter((entry) => entry.status !== "removed");
+  if (job.share_id && sharePanel.jobId !== job.id && !sharePanel.loading) {
+    sharePanel.loading = true;
+    loadSharePanel(job).then(() => {
+      const now = findJob(selected);
+      if (now && now.id === job.id) paintPickPanel(now, Boolean(now.await_pick));
+    });
+  }
+  const fromShare = Boolean(job.share_id) && sharePanel.jobId === job.id && Boolean(sharePanel.tree);
+  // 树为空时那行提示分三种：正在读 / 读挂了 / 真没登记到文件。它也进 sig，
+  // 否则「正在获取目录结构…」永远不会被换成读完的树。
+  const pending = sharePanel.jobId === job.id && sharePanel.loading;
+  const blank = pending
+    ? "正在获取目录结构…（读完就能勾了）"
+    : sharePanel.jobId === job.id && (sharePanel.error || sharePanel.message)
+      ? (sharePanel.error || sharePanel.message)
+      : "这条任务没登记到文件。";
+  const live = {};
+  for (const entry of job.entries) live[entry.rel_path] = entry.status;
+  const source = fromShare
+    ? shareRows(sharePanel.tree, { ...sharePanel.entries, ...live })
+    : entries;
+  const sig = `${job.id}|${mode}|${source.length}|${fromShare ? "s" : "e"}|${blank}`;
+  if (sig === pickState.sig) {
+    // DOM 不重搭，但每行的状态会随轮询变（已删 → 待提交、待提交 → 下载中），
+    // 状态和"这行还能不能勾"都要跟着走，否则加回去之后树上还写着旧状态。
+    for (const entry of source) {
+      const file = pickState.files.get(entry.rel_path);
+      if (file) file.status = entry.status;
+    }
+    syncPickPanel();
+    return;
+  }
+  const base = pickBase(source, job);
+  // 挂载任务：后端已经把 rel_path 裁到「这次选的共同父目录」，所以「从挂载根看」要把
+  // job.subpath 接回去，否则最上面那段永远看不见。
+  const prefix = String(job.subpath || "").replace(/^\/+|\/+$/g, "");
+  const joinPath = (...parts) => parts.filter(Boolean).join("/");
+  const rooted = job.share_id || !pickState.baseOpen
+    ? source
+    : source.map((entry) => ({ ...entry, rel_path: joinPath(prefix, entry.rel_path) }));
+  const tree = buildPickTree(rooted, pickState.baseOpen ? "" : base);
+  const files = new Map();
+  const dirs = new Map();
+  // 根上也可能直接挂文件（挂载点本身就是一层平目录时全是这种），别只走 children
+  // 根（path 为空串）也登记进来：树顶「全部文件」的勾选就是靠它拿到整棵树的叶子
+  const register = (node) => {
+    let leaves = [];
+    for (const file of node.files) { files.set(file.path, { size: file.size, status: file.status }); leaves.push(file.path); }
+    for (const child of node.children) leaves = leaves.concat(register(child));
+    dirs.set(node.path, leaves);
+    return leaves;
+  };
+  register(tree);
+  // 一律不预勾：要下哪些由人自己挑；已经在下的也不勾，否则手滑一下就把「已删」的全加回队列
+  // 目录默认全部折叠：清单经常几百上千行，进来先看清有哪几层、哪一层有多少、多大，
+  // 要看哪儿自己点开（折叠着的子树不铺出来，几千行的清单进来就只有几行）。
+  // 根（空串 key）不算折叠：树顶那一行「全部文件」永远展开，它下面是第一层目录。
+  pickState = {
+    jobId: job.id, sig, mode, files, dirs,
+    base, baseOpen: pickState.jobId === job.id ? Boolean(pickState.baseOpen) : false,
+    chosen: new Set(),
+    closed: new Set([...dirs.keys()].filter((path) => path)),
+  };
+  // 起点行：树是从哪一层开始长出来的；从挂载根看时整条路径都在这里
+  const mountPath = (job.mount || job.drive || "").replace(/\/+$/, "");
+  const rootRel = joinPath(prefix, base);
+  const startPath = job.share_id
+    ? "分享根"
+    : (pickState.baseOpen ? mountPath : joinPath(mountPath, rootRel));
+  const tailSeg = rootRel.split("/").filter(Boolean).pop() || "";
+  const head = pickState.baseOpen || !rootRel ? startPath : `…/${tailSeg}`;
+  const canWiden = !job.share_id && Boolean(prefix || base);
+  const baseRow = `<div class="pick-base">
+  <span class="pick-base-where" title="${esc(startPath || "挂载")}">起点 ${esc(head || "挂载")}</span>
+  ${canWiden ? `<button class="btn btn-sm btn-ghost" type="button" data-pick="base" title="${pickState.baseOpen ? "只看这次选的" : "从挂载根一层层看"}">${pickState.baseOpen ? "只看这次选的" : "从挂载根看"}</button>` : ""}
+</div>`;
+  // 树里先画「全部文件」那一层（勾一下就把分享里的几个顶级目录一起选上），目录/文件都在它下面
+  const rows = [
+    ...(job.entries.length ? [baseRow] : []),
+    ...(tree.count ? [pickRootHtml(tree)] : []),
+  ];
+  el.querySelector(".pick-tree").innerHTML = rows.length
+    ? rows.join("")
+    : `<p class="hint">${esc(blank)}</p>`;
+  // 重搭完的行默认全是显出来的：筛选还写在框里，就得原样再落到这批新节点上
+  applyPickFilter();
+};
+
+/** 勾完点这个：挑文件时没勾的会被略过；追加时只把勾上的没下过的接回队列。 */
+const startPick = async () => {
+  const job = findJob(selected);
+  if (!job) return;
+  if (!(job.facts || {}).configured) {
+    toast("先在上面选好「下载链接提供方」和 aria2，点「保存」之后再勾文件", "err");
+    return;
+  }
+  const paths = [...pickState.chosen];
+  const picking = pickState.mode === "pick";
+  if (!paths.length) { toast(picking ? "先勾上要下的文件" : "先勾上要加回来的文件", "err"); return; }
+  const start = detailEls.pick && detailEls.pick.querySelector('[data-pick="start"]');
+  if (start) start.disabled = true;
+  try {
+    const out = await api(`/api/jobs/${job.id}/pick`, { method: "POST", body: { paths } });
+    if (out.appended) {
+      toast(out.paused
+        ? `已把 ${out.files} 个文件放回队列：任务在暂停中，继续后才开始`
+        : `已把 ${out.files} 个文件加入下载队列`, "ok");
+      pickState.chosen.clear();
+    } else {
+      toast(out.dropped
+        ? `开始下载 ${out.files} 个文件，没勾的 ${out.dropped} 个已略过`
+        : `开始下载 ${out.files} 个文件`, "ok");
+      pickState = emptyPickState();   // 任务已经不是待选态了，下次画重新判
+    }
+    await refresh();
+  } catch (err) {
+    toast(`${picking ? "没能开始" : "没能加入"}：${err.message}`, "err");
+    if (start) start.disabled = false;
+  }
+};
+
+/* ---------- 详情里的任务日志 ----------
+ *
+ * 只拉末尾 400 行（后端 ?tail=），展开着最多 4 秒拉一次，折叠着一次都不拉：
+ * 日志是给人看「刚才发生什么」的，不是第二个轮询。滚动条交给 pre 自己。 */
+const logState = { jobId: "", at: 0, loading: false };
+const loadInlineLog = async (jobId) => {
+  const pre = detailEls && detailEls.logText;
+  if (!pre) return;
+  logState.loading = true;
+  try {
+    const out = await api(`/api/jobs/${jobId}/log?tail=400`);
+    const stick = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 24;
+    pre.textContent = out.text || "（这个任务还没有日志：任务建立之后才会有）";
+    if (detailEls.logPath) {
+      detailEls.logPath.textContent = out.truncated ? `末尾 ${out.lines ? 400 : 0} 行 / 共 ${out.lines} 行` : "";
+    }
+    if (stick) pre.scrollTop = pre.scrollHeight;
+  } finally {
+    logState.loading = false;
+    logState.jobId = jobId;
+    logState.at = Date.now();
+  }
+};
+
+/** 只在展开时拉：折叠状态下这里什么都不做，换任务也不预先读。 */
+const paintLog = (job) => {
+  if (!detailEls || !detailEls.log || detailEls.log.classList.contains("folded")) return;
+  if (logState.jobId !== job.id) {
+    detailEls.logText.textContent = "加载中…";
+    logState.jobId = job.id;
+    loadInlineLog(job.id).catch((err) => toast(`读日志失败：${err.message}`, "err"));
+    return;
+  }
+  if (!logState.loading && Date.now() - logState.at > 4000) {
+    loadInlineLog(job.id).catch((err) => toast(`读日志失败：${err.message}`, "err"));
+  }
+};
+
+const setupCache = new Map();
+let setupSig = "";
+
+/** 卡片底下那句补充说明。分享任务只有在「不转存」时留一句：
+    要转存的路子不再解释（下拉里已经写着「转存」，再补一句「先转存…下完删掉副本」只是噪音）。 */
+const setupNote = (data, link, transfer) => {
+  if (!data.share) {
+    return link === "project" ? "用本项目自己的凭据向网盘要直链，字节不经过 OpenList。" : "";
+  }
+  return transfer ? "" : "不转存：直接用分享里的文件取直链，不占盘位；下完没有副本可删。";
+};
+
+const paintSetup = async (job) => {
+  const el = detailEls && detailEls.setup;
+  if (!el) return;
+  el.hidden = Boolean((job.facts || {}).configured);
+  if (el.hidden) { setupCache.delete(job.id); setupSig = ""; return; }
+  let data = setupCache.get(job.id);
+  if (!data) {
+    if (setupSig !== `${job.id}|loading`) {
+      setupSig = `${job.id}|loading`;
+      el.innerHTML = '<p class="setup-hint">正在读这条任务能怎么下…</p>';
+    }
+    try {
+      data = await api(`/api/jobs/${encodeURIComponent(job.id)}/setup`);
+    } catch (err) {
+      el.innerHTML = `<p class="setup-hint">读不到可选项：${esc(err.message || err)}</p>`;
+      return;
+    }
+    setupCache.set(job.id, data);
+    if (!findJob(selected) || findJob(selected).id !== job.id) return;
+  }
+  const link = String(data.default.link || "openlist");
+  const transfer = Boolean(data.default.transfer);
+  const sig = `${job.id}|${link}|${transfer}|${data.default.aria2 || ""}`;
+  if (sig === setupSig) return;
+  setupSig = sig;
+  // 只有一个值可选的格子不放下拉：点开也只有一个选项，反倒让人以为能改
+  // （夸克分享的「是否转存」、阿里云的「下载链接提供方」都是这种）。禁用的 select 照样能读 value。
+  const links = data.allowed.link || [];
+  const transfers = data.allowed.transfer || [];
+  const suites = data.aria2 || [];
+  const locked = (list) => (list.length > 1 ? "" : " disabled");
+  const linkOpts = links.map((value) => {
+    const label = value === "project" ? "本项目" : "OpenList";
+    return `<option value="${value}"${value === link ? " selected" : ""}>${label}</option>`;
+  }).join("");
+  const transferOpts = transfers.map((value) => (
+    `<option value="${value ? "1" : "0"}"${Boolean(value) === transfer ? " selected" : ""}>${value ? "转存" : "不转存"}</option>`
+  )).join("");
+  // 不写「默认套件」那一项：套件名就是落点，默认是哪套就把那套选上，下拉里只出现真名。
+  const ariaPick = data.default.aria2 || "";
+  const ariaSel = suites.some((item) => item.name === ariaPick) ? ariaPick : (suites[0] || {}).name || "";
+  const ariaOpts = suites.length
+    ? suites.map((item) => (
+      `<option value="${esc(item.name)}"${item.name === ariaSel ? " selected" : ""}>${esc(item.name)}${item.dest_dir ? "" : "（没填落盘目录）"}</option>`
+    )).join("")
+    : '<option value="">还没配 aria2 套件</option>';
+  const note = setupNote(data, link, transfer);
+  el.innerHTML = `
+    <div class="setup-head">保存后不可修改</div>
+    <div class="setup-row">
+      <label class="setup-field">下载链接提供方
+        <select data-setup="link"${locked(links)}>${linkOpts}</select>
+      </label>
+      ${data.share ? `<label class="setup-field">是否转存
+        <select data-setup="transfer"${locked(transfers)}>${transferOpts}</select>
+      </label>` : ""}
+      <label class="setup-field">交给 aria2
+        <select data-setup="aria2"${locked(suites)}>${ariaOpts}</select>
+      </label>
+      <button class="btn btn-primary btn-sm" type="button" data-setup="save">保存</button>
+    </div>${note ? `
+    <p class="setup-note">${esc(note)}</p>` : ""}`;
+};
+
+const renderDetail = () => {
+  const panel = document.getElementById("detail-panel");
+  const job = findJob(selected);
+  if (!job) {
+    detailJob = "";
+    detailEls = null;
+    rowCache.clear();
+    panel.innerHTML = emptyDetail(jobs.length ? "左边选一个任务，这里显示它的文件和进度" : "还没有任务，点左上角 + 添加第一个");
+    return;
+  }
+  // 换了任务、或者面板被别人重写过（读取失败那一路），才重搭骨架；同一任务刷新时一个节点都不换
+  if (detailJob !== job.id || !detailEls || !panel.contains(detailEls.files)) {
+    mountDetail(panel);
+    detailJob = job.id;
+  }
+  const s = jobStats(job);
+  // 取消时后端也会把 paused 置 1。状态只认一个（见 common.js 的 jobState）：已取消就是已取消，
+  // 进度条也不该再发暂停的黄色。颜色判定在 barTone 里，左侧的卡片和这里共用一份。
+  const stopped = JOB_STOPPED.includes(job.status);
+  const tone = barTone(job, s);
+  paintName(job);
+  paintDesc(job);
+  paintFacts(job);
+  paintSetup(job);
+  paintWarn(job);
+  paintStatus(job);
+  paintActions(job, s, stopped);
+  // 目录树一直在：还没挑文件时它是「勾什么下什么」，已经在下的它是「还能把哪些加回来」。
+  // 进度条和文件表在还没挑的时候没有任何意义（一切都还没提交），那时只画树。
+  const picking = Boolean(job.await_pick);
+  const hasTree = job.entries.length > 0 || Boolean(job.share_id);
+  detailEls.pick.hidden = !hasTree;
+  detailEls.line.hidden = picking;
+  detailEls.bar.hidden = picking;
+  detailEls.files.hidden = picking;
+  detailEls.note.hidden = picking;
+  detailEls.filter.hidden = picking;
+  detailEls.empty.hidden = picking;
+  if (hasTree) paintPickPanel(job, picking);
+  else pickState = emptyPickState();
+  if (!picking) {
+    paintProgress(job, s, tone);
+    paintNote(job);
+    paintFilters(job);
+    paintFiles(job);
+  }
+  paintLog(job);
+  // 详情一出现就测这个任务用的那套 aria2；同一套 30 秒内不重测，否则 3 秒一次的轮询会一直打 RPC
+  if (job.aria2 && !aria2Fresh(job.aria2)) testJobAria2(job.aria2);
+};
+document.getElementById("tasks").addEventListener("click", (ev) => {
+  const task = ev.target.closest("[data-job]");
+  if (!task) return;
+  selected = task.dataset.job;
+  location.hash = `job=${selected}`;
+  renderTasks();
+  renderDetail();
+});
+
+document.getElementById("detail-panel").addEventListener("change", (ev) => {
+  const box = ev.target;
+  if (!box.classList || !box.classList.contains("pick-check")) return;
+  // 「已经在任务里」的框不该被点动：真点到了（键盘、脚本、或 pointer-events 被绕过）就还原
+  if (box.dataset.locked !== undefined) {
+    box.checked = true;
+    return;
+  }
+  if (box.dataset.file) {
+    if (box.checked) pickState.chosen.add(box.dataset.file);
+    else pickState.chosen.delete(box.dataset.file);
+  } else if (box.hasAttribute("data-dir")) {
+    // 目录行和树顶「全部文件」都是这条：根的 data-dir 是空串，所以不能拿 dataset.dir 的真假判断
+    // 只动这一目录里「现在能勾」的叶子：已经下完/正在下的不能被目录勾选带上；
+    // 筛选时只动看得见的那几个——点一下全选就把筛掉的文件一起下下来，是这套筛选最怕的事
+    for (const path of pickLeaves(box.dataset.dir).filter(pickable)) {
+      if (box.checked) pickState.chosen.add(path);
+      else pickState.chosen.delete(path);
+    }
+  }
+  syncPickPanel();
+});
+
+// 勾选树上面那行的筛选框：敲字就筛（防抖 120ms，几千行不跟着每一下都过一遍）
+document.getElementById("detail-panel").addEventListener("input", (ev) => {
+  const box = ev.target;
+  if (!box.classList || !box.classList.contains("pick-search")) return;
+  pickFilter = box.value;
+  if (pickFilterTimer) clearTimeout(pickFilterTimer);
+  pickFilterTimer = setTimeout(() => {
+    pickFilterTimer = 0;
+    applyPickFilter();
+    const tree = detailEls && detailEls.pick && detailEls.pick.querySelector(".pick-tree");
+    if (tree) tree.scrollTop = 0;   // 筛完从顶上开始看，别停在上一份清单滚到的位置
+  }, 120);
+});
+
+// Esc = 清掉筛选（和 search 框自带的 × 同一个意思，但它不一定每家浏览器都有）
+document.getElementById("detail-panel").addEventListener("keydown", (ev) => {
+  const box = ev.target;
+  if (!box.classList || !box.classList.contains("pick-search") || ev.key !== "Escape") return;
+  ev.preventDefault();
+  box.value = "";
+  pickFilter = "";
+  applyPickFilter();
+});
+
+document.getElementById("detail-panel").addEventListener("click", async (ev) => {
+  // 起点行上的「从挂载根看 / 只看这次选的」：只换树从哪一层开始长，不碰提交
+  const flip = ev.target.closest('[data-pick="base"]');
+  if (flip) {
+    pickState.baseOpen = !pickState.baseOpen;
+    pickState.sig = "";
+    const now = findJob(selected);
+    if (now) paintPickPanel(now, Boolean(now.await_pick));
+    return;
+  }
+  // 文件分组按钮：只换看哪一组，什么都不提交，也就不走接口
+  const groupChip = ev.target.closest("[data-entry-filter]");
+  if (groupChip) {
+    entryFilter = groupChip.dataset.entryFilter || "";
+    const job = findJob(selected);
+    if (job) {
+      paintFilters(job);
+      paintFiles(job);
+    }
+    return;
+  }
+  // 日志面板：先认「完整」按钮（otherwise 它点下去会连标题一起把面板折起来）
+  if (ev.target.closest('[data-log="full"]')) {
+    if (selected) openJobLog(selected);
+    return;
+  }
+  if (ev.target.closest('[data-role="log-toggle"]')) {
+    const box = detailEls && detailEls.log;
+    if (!box) return;
+    const folded = box.classList.toggle("folded");
+    const head = box.querySelector(".job-log-head");
+    if (head) head.setAttribute("aria-expanded", folded ? "false" : "true");
+    const caret = box.querySelector(".job-log-caret");
+    if (caret) caret.textContent = folded ? "▸" : "▾";
+    const job = findJob(selected);
+    if (!folded && job) {
+      logState.jobId = "";   // 展开这一刻强制读一次，别等 4 秒节流
+      paintLog(job);
+    }
+    return;
+  }
+  // 下载方式：保存（保存后由后端锁住，前端不再给入口）
+  const saveSetup = ev.target.closest('[data-setup="save"]');
+  if (saveSetup) {
+    const job = findJob(selected);
+    if (!job) return;
+    const card = saveSetup.closest(".setup-card");
+    const pick = (name) => card.querySelector(`[data-setup="${name}"]`);
+    const transfer = pick("transfer") ? pick("transfer").value === "1" : false;
+    const body = {
+      link: pick("link").value,
+      transfer,
+      aria2: pick("aria2").value,
+    };
+    saveSetup.disabled = true;
+    try {
+      const out = await api(`/api/jobs/${encodeURIComponent(job.id)}/setup`, { method: "POST", body });
+      setupCache.delete(job.id);
+      setupSig = "";
+      toast(out.message || "下载方式已保存", "ok");
+      await refresh();
+    } catch (err) {
+      toast(err.message || "保存失败", "err");
+      saveSetup.disabled = false;
+    }
+    return;
+  }
+  // 目录树：清空 / 刷新清单 / 开始（加入）/ 展开收起
+  const pickBtn = ev.target.closest("[data-pick]");
+  if (pickBtn) {
+    const act = pickBtn.dataset.pick;
+    if (act === "none") { pickState.chosen.clear(); syncPickPanel(); }
+    else if (act === "refresh") {
+      const job = findJob(selected);
+      if (!job) return;
+      pickBtn.disabled = true;
+      pickBtn.textContent = "正在读…";
+      sharePanel = { jobId: "", tree: null, entries: {}, error: "", message: "", loading: false };
+      await loadSharePanel(job, true);
+      pickState = emptyPickState();
+      renderDetail();
+      toast(sharePanel.error ? sharePanel.error : "清单已更新", sharePanel.error ? "err" : "ok");
+    }
+    else if (act === "start") await startPick();
+    return;
+  }
+  const setupPick = ev.target.closest("[data-setup]");
+  if (setupPick && setupPick.tagName === "SELECT") {
+    const card = setupPick.closest(".setup-card");
+    if (setupPick.dataset.setup === "transfer") {
+      const link = card.querySelector('[data-setup="link"]');
+      if (setupPick.value === "0") link.value = "project";
+    }
+    const job = findJob(selected);
+    const data = job ? setupCache.get(job.id) : null;
+    if (data) {
+      // 换了下拉就把说明那句跟着换；这句本来就没有（分享+转存）时连元素都不留，
+      // 否则会剩下一个只有边距的空 <p>，把「保存」那行下面撑出一段空白
+      const text = setupNote(
+        data,
+        card.querySelector('[data-setup="link"]').value,
+        setupPick.dataset.setup === "transfer"
+          ? setupPick.value === "1"
+          : card.querySelector('[data-setup="transfer"]')?.value === "1",
+      );
+      const note = card.querySelector(".setup-note");
+      if (!text) note?.remove();
+      else if (note) note.textContent = text;
+      else card.insertAdjacentHTML("beforeend", `<p class="setup-note">${esc(text)}</p>`);
+    }
+    return;
+  }
+  const twist = ev.target.closest("[data-twist]");
+  if (twist) {
+    const path = twist.dataset.twist;
+    if (pickState.closed.has(path)) pickState.closed.delete(path);
+    else pickState.closed.add(path);
+    syncPickPanel();
+    return;
+  }
+
+  // aria2 小灯只管重测那一套，不涉及任务操作
+  const badge = ev.target.closest(".job-aria2");
+  if (badge) {
+    if (!badge.dataset.aria2) { toast("这个任务没有 aria2 套件可测，先去设置页配一套", "err"); return; }
+    await testJobAria2(badge.dataset.aria2);
+    return;
+  }
+  // 提示条上的「显示 / 收起」：纯前端开关，不碰后端
+  const toggle = ev.target.closest("button[data-toggle]");
+  if (toggle) {
+    showDeleted = !showDeleted;
+    noteSig = "";
+    renderDetail();
+    return;
+  }
+  // 每个文件上的按钮：只认这一行，不碰任务级操作
+  const fileBtn = ev.target.closest("button[data-entry]");
+  if (fileBtn) {
+    fileBtn.disabled = true;
+    try {
+      await api(`/api/entries/${fileBtn.dataset.entry}/${fileBtn.dataset.eact}`, { method: "POST", body: {} });
+      await refresh();
+    } catch (err) {
+      toast(`操作失败：${err.message}`, "err");
+      fileBtn.disabled = false;  // 失败就把按钮还回去，成功的话整块详情会重绘
+    }
+    return;
+  }
+  const button = ev.target.closest("button[data-act]");
+  if (!button || !selected) return;
+  const act = button.dataset.act;
+  if (act === "log") { await openJobLog(selected); return; }   // 日志弹框，不涉及任务状态
+  if (act === "copy") {
+    // 只取「要填进表单的东西」，不建任务、也不刷新详情：用户还得改一改再点保存
+    button.disabled = true;
+    try {
+      const data = await api(`/api/jobs/${encodeURIComponent(selected)}/copy`);
+      fillAddForm(data);
+      const missing = data.kind === "share" ? !data.url : !data.path;
+      toast(
+        missing
+          ? `这条任务没记下来源：表单已经打开，把${data.kind === "share" ? "分享链接" : "挂载路径"}粘进去再保存`
+          : `已填好「${data.copy_name}」：改名、改链接都行，点保存就是一条新任务`,
+        missing ? "warn" : "ok",
+      );
+    } catch (err) {
+      toast(`复制失败：${err.message}`, "err");
+    } finally {
+      button.disabled = false;
+    }
+    return;
+  }
+  const wasDisabled = button.disabled;
+  button.disabled = true;
+  try {
+    if (act === "cleanup-cloud") {
+      const result = await api(`/api/jobs/${selected}/cleanup-cloud`, { method: "POST", body: {} });
+      const bits = [`删了 ${result.deleted} 个文件`];
+      if (result.dirs) bits.push(`${result.dirs} 个空目录`);
+      if (result.failed) bits.push(`${result.failed} 个没删掉`);
+      toast(`补删完成：${bits.join("，")}`, result.failed ? "err" : "ok");
+    } else if (act === "purge") {
+      // 页内弹框、必须点一次「删除任务」才真的删（原生 confirm 会被"禁止再弹窗"永久干掉）
+      const job = findJob(selected);
+      const answer = await askPurge(job);
+      if (!answer.ok) return;
+      let result = null;
+      try {
+        result = await api(`/api/jobs/${selected}/purge`, { method: "POST", body: {} });
+      } catch (err) {
+        // 409 = 云端没清干净，后端拒了这次删除。把原因摆给用户，让他选「强制删除」或「取消」。
+        if (err.status !== 409) {
+          toast(`删除失败：${err.message}`, "err");
+          await refresh();
+          return;
+        }
+        const forced = await askForce(err.message, job?.name || "");
+        if (!forced) {
+          toast("没有删除：任务还在，云端清理可以再试一次", "warn");
+          await refresh();
+          return;
+        }
+        result = await api(`/api/jobs/${selected}/purge`, { method: "POST", body: { force: true } });
+      }
+      // 删干净了不弹提示：列表里那条任务当场消失本身就是结果，再报一遍「暂停 0 条、清云端 0 项」
+      // 只是噪音。只有真出了岔子（aria2 没暂停成、云端副本没清掉）才说话——那两件要人接手
+      const trouble = [];
+      if (result.aria2_failed) trouble.push(`${result.aria2_failed} 条没暂停，详见日志`);
+      if (result.cloud_failed) trouble.push(`云端还有 ${result.cloud_failed} 项没清掉，要你自己去删`);
+      if (trouble.length) toast(`任务已删除，但${trouble.join("，")}`, "warn");
+      selected = "";
+      await refresh();
+      return;
+    } else if (act === "retry") {
+      const result = await api(`/api/jobs/${selected}/retry-failed`, { method: "POST", body: {} });
+      toast(`已重排 ${result.retried} 个失败条目`, "ok");
+    } else {
+      await api(`/api/jobs/${selected}/${act}`, { method: "POST", body: {} });
+    }
+    await refresh();
+  } catch (err) {
+    toast(`操作失败：${err.message}`, "err");
+  } finally {
+    button.disabled = wasDisabled;
+  }
+});
+
+/* ---------- 轮询 ---------- */
+
+// 拉不到任务时把原因写在列表区，别让页面看起来像"任务全没了"。
+const showLoadError = (err) => {
+  const box = document.getElementById("tasks");
+  box.innerHTML = `<p class="empty err">读取任务失败：${esc(err?.message || err)}<br />3 秒后自动重试</p>`;
+  document.getElementById("job-count").textContent = "";
+  document.getElementById("detail-panel").innerHTML =
+    `<div class="panel-body"><p class="empty">接口没通，先看服务在不在跑。</p></div>`;
+};
+
+const refresh = async () => {
+  const data = await api("/api/overview");
+  jobs = data.jobs || [];
+  const fromHash = (location.hash.match(/job=([^&]+)/) || [])[1];
+  if (fromHash && findJob(fromHash)) selected = fromHash;
+  else if (selected && !findJob(selected)) selected = jobs.length ? jobs[0].id : "";
+  else if (!selected && jobs.length) selected = jobs[0].id;
+  renderTasks();
+  paintTitle();
+  renderDetail();
+  // 侧边栏底部原来贴的是「aria2 飞牛 / 并发 2」——那是设置里的默认值，跟某条任务下到哪了没关系，
+  // 所以撤了。现在每张任务卡第一行自己写「aria2 套件 + 状态」（见 renderTasks 的 task-head），
+  // 并发、水位这些设置项仍在设置页的「任务池 / aria2」。
+};
+
+window.addEventListener("hashchange", () => {
+  const fromHash = (location.hash.match(/job=([^&]+)/) || [])[1];
+  if (!fromHash || fromHash === selected) return;
+  if (!findJob(fromHash)) return;
+  selected = fromHash;
+  renderTasks();
+  renderDetail();
+});
+
+loadDrives();
+poll(refresh, 3000, showLoadError);
+</script>
+</body>
+</html>
